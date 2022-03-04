@@ -26,7 +26,7 @@ public class CmdParameter
 
     public CmdParameterTypes Type { get; set; }
     public object Value { get; set; }
-    public int IntValue { get; set; }
+    public long IntValue { get; set; }
     public bool BoolValue { get; set; }
     public decimal DecimalValue { get; set; }
     public string String { get { return Value.ToString(); } }
@@ -35,6 +35,9 @@ public class CmdParameter
     {
         this.Type = Type;
         this.Value = Value;
+        try { IntValue = Convert.ToInt64(Value); } catch { }
+        try { this.BoolValue = Convert.ToBoolean(Value); } catch { }
+        try { this.DecimalValue = Convert.ToDecimal(Value); } catch { }
     }
 }
 
@@ -74,8 +77,26 @@ public class CmdOption
         this.Description = Description;
     }
 
+    public long[] Longs
+    {
+        get { return this.Parameters.Select(x => x.IntValue).ToArray(); }
+    }
+    public string[] Strings
+    {
+        get { return this.Parameters.Select(x => x.String).ToArray(); }
+    }
 
-    public int GetInt(int index)
+    public bool[] Bools
+    {
+        get { return this.Parameters.Select(x => x.BoolValue).ToArray(); }
+    }
+
+    public decimal[] Decimals
+    {
+        get { return this.Parameters.Select(x => x.DecimalValue).ToArray(); }
+    }
+
+    public long GetLong(int index)
     {
         if (index < this.Parameters.Count)
             return this.Parameters[index].IntValue;
@@ -91,6 +112,22 @@ public class CmdOption
             return false;
     }
 
+    public string GetString(int index)
+    {
+        if (index < this.Parameters.Count)
+            return this.Parameters[index].String;
+        else
+            return null;
+    }
+
+    public decimal GetDecimal(int index)
+    {
+        if (index < this.Parameters.Count)
+            return this.Parameters[index].DecimalValue;
+        else
+            return 0;
+    }
+
 }
 
 public class CmdParser : KeyedCollection<string, CmdOption>
@@ -98,6 +135,16 @@ public class CmdParser : KeyedCollection<string, CmdOption>
     private Queue<string> fifo = new Queue<string>();
 
     public string DefaultParameter { get; set; }
+    
+
+
+    public string[] Verbs
+    {
+        get
+        {
+            return this.Where(c => c.CmdType == CmdCommandTypes.VERB).Select(x => x.Name).ToArray();
+        }
+    }
 
     public CmdParser(string[] Args)
     {
@@ -108,8 +155,6 @@ public class CmdParser : KeyedCollection<string, CmdOption>
 
     public void Parse()
     {
-        KeyedCollection<string, CmdOption> foo = this;
-
         while (fifo.Count > 0)
         {
             var currentArgument = fifo.Dequeue();
@@ -121,15 +166,15 @@ public class CmdParser : KeyedCollection<string, CmdOption>
             if(parseKey != null)
                 currentArgument = parseKey;
 
-            if (this.TryGetValue(currentArgument, out CmdOption arg))     // known command // todo get short name
+            if (this.TryGetValue(currentArgument, out CmdOption arg))     // known command
             {
                 string name = arg.Name;
                 int parameterCount = arg.Parameters.Count;
+                string expectedParamsString = string.Join(", ", arg.Parameters.Select(x => x.Type.ToString()).ToArray());
 
                 if (arg.CmdType == CmdCommandTypes.FLAG)
                 {
                     CmdParameter cmdParam = new CmdParameter(CmdParameterTypes.BOOL, true);
-                    
                     this[currentArgument].Parameters.Add(cmdParam);
                 }
                 else
@@ -140,35 +185,31 @@ public class CmdParser : KeyedCollection<string, CmdOption>
 
                         if (p.Type == CmdParameterTypes.BOOL)
                         {
-                            string low = f.ToLower();
+                            string low = f.ToLower().Trim();
                             if (low == "0" || low == "false" || low == "off" || low == "disabled" || low == "disable" || low == "no")
                                 p.Value = false;
                             else if (low == "1" || low == "true" || low == "on" || low == "enabled" || low == "enable" || low == "yes")
                                 p.Value = true;
                             else
-                                ; // do nothing (keep default value)
+                                throw new Exception($"Can't parse \"{f}\" as {p.Type.ToString()}, {name} expects: {expectedParamsString}.");
                         }
                         else if (p.Type == CmdParameterTypes.INT)
                         {
                             int v = 0;
+                            bool success = false;
 
-                            try
-                            {
-                                if (f.StartsWith("0x"))
-                                    int.TryParse(f.Substring(2), System.Globalization.NumberStyles.HexNumber, null, out v);
-                                else
-                                    int.TryParse(f, out v);
-                            }
-                            catch
-                            {
-                                throw new Exception($"Can't parse \"{f}\" as {p.Type.ToString()}");
-                            }
+                            if (f.StartsWith("0x"))
+                                success = int.TryParse(f.Substring(2), System.Globalization.NumberStyles.HexNumber, null, out v);
+                            else
+                                success = int.TryParse(f, out v);
+
+                            if (!success)
+                                throw new Exception($"Can't parse \"{f}\" as {p.Type.ToString()}, {name} expects: {expectedParamsString}.");
 
                             p.Value = v;
                             p.IntValue = v;
                             p.DecimalValue = v;
                             p.BoolValue = Convert.ToBoolean(v);
-
 
                         }
                         else if (p.Type == CmdParameterTypes.DECIMAL)
@@ -176,8 +217,8 @@ public class CmdParser : KeyedCollection<string, CmdOption>
                             decimal v = 0;
 
                             if (!decimal.TryParse(f, out v))
-                                throw new Exception($"Can't parse \"{f}\" as {p.Type.ToString()}");
-                            
+                                throw new Exception($"Can't parse \"{f}\" as {p.Type.ToString()}, {name} expects: {expectedParamsString}.");
+
                             p.Value = v;
                             p.IntValue = (int)v;
                             p.DecimalValue = v;

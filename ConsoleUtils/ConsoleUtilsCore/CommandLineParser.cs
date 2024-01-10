@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Text;
-using System.Threading.Tasks;
 
 public enum CmdParameterTypes
 {
@@ -469,15 +468,15 @@ public class CmdParser : KeyedCollection<string, CmdOption>
                     this[currentArgument].Count++;
                 }
             } 
-            else if (this.DefaultParameter == null && (inputArgument.StartsWith(_longParamPrefix) || inputArgument.StartsWith(_shortParamPrefix))){
+            else if (inputArgument.StartsWith(_longParamPrefix) || inputArgument.StartsWith(_shortParamPrefix)){
                 throw new ArgumentException($"unknown parameter \"{inputArgument}\"");
             }
             else                                                // unnamed
             {
-                if(this.DefaultParameter != null)
+                if (this.DefaultParameter != null && this.Dictionary.ContainsKey(DefaultParameter))
                 {
                     this[this.DefaultParameter].Values.Add(CmdParameterTypes.STRING, RemoveQuotesIfExists(currentArgument));
-                }                    
+                }
             }
  
 

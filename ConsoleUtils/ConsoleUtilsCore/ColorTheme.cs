@@ -1,6 +1,4 @@
 ﻿using System.Collections.Generic;
-using System.Drawing;
-
 public class ColorTheme
 {
     public static string Directory = "#569CD6";

@@ -218,7 +218,6 @@ public class ConsoleHelper
     }
 
 
-
     public static void BinDump(byte[] bytes, int lineLength = 0)
     {   if(lineLength == 0)
             lineLength = Console.WindowWidth - (Console.WindowWidth % 2) - 1;
@@ -243,7 +242,6 @@ public class ConsoleHelper
             Console.WriteLine(line);
         }
     }
-
 
     public static void VerySimpleHexDump(byte[] bytes, int bytesPerLine = 16)
     {

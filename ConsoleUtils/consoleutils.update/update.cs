@@ -59,8 +59,8 @@ namespace consoleutils.update
 
         const int ExitOk = 0, ExitError = 1, ExitUpdateAvailable = 10;
 
-        static readonly string color1 = "#fbb539";
-        static readonly string color2 = "#e85d04";
+        static readonly string color1 = "bright-yellow";
+        static readonly string color2 = "bright-red";
 
         static string repo = DefaultRepo;
         static string api = DefaultApi;
@@ -551,12 +551,12 @@ namespace consoleutils.update
             if (quiet)
                 return;
             string version = (LocalVersion()?.Text ?? "unknown").PadRight(20);
-            Console.WriteLine(@"▄█▄    ████▄    ▄      ▄▄▄▄▄   ████▄ █     ▄███▄     ▄     ▄▄▄▄▀ ▄█ █      ▄▄▄▄▄   ".Pastel("#fbb539"));
-            Console.WriteLine(@"█▀ ▀▄  █   █     █    █     ▀▄ █   █ █     █▀   ▀     █ ▀▀▀ █    ██ █     █     ▀▄ ".Pastel("#faa307"));
-            Console.WriteLine(@"█   ▀  █   █ ██   █ ▄  ▀▀▀▀▄   █   █ █     ██▄▄    █   █    █    ██ █   ▄  ▀▀▀▀▄   ".Pastel("#f48c06"));
-            Console.WriteLine(@"█▄  ▄▀ ▀████ █ █  █  ▀▄▄▄▄▀    ▀████ ███▄  █▄   ▄▀ █   █   █     ▐█ ███▄ ▀▄▄▄▄▀    ".Pastel("#e85d04"));
-            Console.WriteLine(@"▀███▀        █  █ █                      ▀ ▀███▀   █▄ ▄█  ▀       ▐     ▀          ".Pastel("#dc2f02"));
-            Console.WriteLine((@"             █   ██   Updater " + version.Pastel(color1) + @" ▀▀▀ ").Pastel("#d00000") + $"https://github.com/{repo}".Pastel(color2));
+            Console.WriteLine(@"▄█▄    ████▄    ▄      ▄▄▄▄▄   ████▄ █     ▄███▄     ▄     ▄▄▄▄▀ ▄█ █      ▄▄▄▄▄   ".Pastel("bright-yellow"));
+            Console.WriteLine(@"█▀ ▀▄  █   █     █    █     ▀▄ █   █ █     █▀   ▀     █ ▀▀▀ █    ██ █     █     ▀▄ ".Pastel("bright-yellow"));
+            Console.WriteLine(@"█   ▀  █   █ ██   █ ▄  ▀▀▀▀▄   █   █ █     ██▄▄    █   █    █    ██ █   ▄  ▀▀▀▀▄   ".Pastel("bright-yellow"));
+            Console.WriteLine(@"█▄  ▄▀ ▀████ █ █  █  ▀▄▄▄▄▀    ▀████ ███▄  █▄   ▄▀ █   █   █     ▐█ ███▄ ▀▄▄▄▄▀    ".Pastel("bright-red"));
+            Console.WriteLine(@"▀███▀        █  █ █                      ▀ ▀███▀   █▄ ▄█  ▀       ▐     ▀          ".Pastel("red"));
+            Console.WriteLine((@"             █   ██   Updater " + version.Pastel(color1) + @" ▀▀▀ ").Pastel("red") + $"https://github.com/{repo}".Pastel(color2));
             Console.WriteLine();
         }
 

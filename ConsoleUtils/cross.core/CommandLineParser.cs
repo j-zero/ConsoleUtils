@@ -350,6 +350,14 @@ public class CmdParser : KeyedCollection<string, CmdOption>
             if(inputArgument.StartsWith(_shortParamPrefix) && !inputArgument.StartsWith(_longParamPrefix) && (inputArgument.Length - _shortParamPrefix.Length > 1)) // multiple short arguments
             {
                 string p = inputArgument.Substring(_shortParamPrefix.Length,inputArgument.Length - _shortParamPrefix.Length);
+
+                int valueStart = p.IndexOf('='); // "-s=size" is the same as "-s size"
+                if (valueStart > 0)
+                {
+                    fifo.AddFirst(p.Substring(valueStart + 1));
+                    p = p.Substring(0, valueStart);
+                }
+
                 // in front of the rest: in "-hn 5" the 5 belongs to -n
                 foreach (char c in p.Reverse())
                     fifo.AddFirst($"{_shortParamPrefix}{c.ToString()}");
@@ -366,6 +374,26 @@ public class CmdParser : KeyedCollection<string, CmdOption>
             if (currentArgument != null && currentArgument.StartsWith(_longParamPrefix))
             {
                 longName = currentArgument.Substring(2);
+
+                // "--sort=size" is the same as "--sort size", "--flag=never" switches a flag off
+                int equalSign = longName.IndexOf('=');
+                if (equalSign > 0)
+                {
+                    string value = longName.Substring(equalSign + 1);
+                    longName = longName.Substring(0, equalSign);
+                    var option = this.FirstOrDefault(x => x.Name == longName);
+                    if (option != null && (option.CmdType == CmdCommandTypes.FLAG || option.CmdType == CmdCommandTypes.HIDDEN_FLAG))
+                    {
+                        string low = value.ToLowerInvariant();
+                        if (low == "never" || low == "off" || low == "no" || low == "false" || low == "0")
+                            continue;
+                        if (low != "always" && low != "auto" && low != "on" && low != "yes" && low != "true" && low != "1")
+                            throw new ArgumentException($"unknown value \"{value}\" for --{longName}");
+                    }
+                    else if (option != null)
+                        fifo.AddFirst(value);
+                }
+
                 IsVerb = false;
                 parseKey = this.Where(x => x.Name == longName).Select(x => x.Name).FirstOrDefault();
                 if (parseKey != null)

@@ -23,8 +23,8 @@ namespace gremlins
         static Encoding encoding = Encoding.UTF8;
         static Encoding defaultEncoding = Encoding.UTF8;
 
-        static string color1 = "70e000";
-        static string color2 = "008000";
+        static string color1 = "bright-green";
+        static string color2 = "green";
 
         static bool isWindows = RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
 
@@ -177,12 +177,12 @@ namespace gremlins
                                 }
                                 catch
                                 {
-                                    Die("Invalid codepage for " + "--encoding".Pastel("#a71e34") + ": \"" + str_encoding + "\"", 2);
+                                    Die("Invalid codepage for " + "--encoding".Pastel("red") + ": \"" + str_encoding + "\"", 2);
                                 }
                             }
                             else
                             {
-                                Die("Unkown option for " + "--encoding".Pastel("#a71e34") + ": \"" + str_encoding + "\"", 2);
+                                Die("Unkown option for " + "--encoding".Pastel("red") + ": \"" + str_encoding + "\"", 2);
                             }
                             break;
                     }
@@ -320,7 +320,7 @@ namespace gremlins
 
                 lineNumber++;
 
-                //string l = line.Replace("\r", "\\r".Pastel("80ff80"));
+                //string l = line.Replace("\r", "\\r".Pastel("bright-green"));
 
                
                 bool hadCR = line.EndsWith("\r");
@@ -499,12 +499,12 @@ namespace gremlins
 
         static void ShowVersion()
         {
-            Console.WriteLine(@"  ▄▀  █▄▄▄▄ ▄███▄   █▀▄▀█ █    ▄█    ▄      ▄▄▄▄▄   ".Pastel("#ccff33"));
-            Console.WriteLine(@"▄▀    █  ▄▀ █▀   ▀  █ █ █ █    ██     █    █     ▀▄ ".Pastel("#9ef01a"));
-            Console.WriteLine(@"█ ▀▄  █▀▀▌  ██▄▄    █ ▄ █ █    ██ ██   █ ▄  ▀▀▀▀▄   ".Pastel("#70e000"));
-            Console.WriteLine(@"█   █ █  █  █▄   ▄▀ █   █ ███▄ ▐█ █ █  █  ▀▄▄▄▄▀    ".Pastel("#38b000"));
-            Console.WriteLine(@" ███    █   ▀███▀      █      ▀ ▐ █  █ █            ".Pastel("#008000"));
-            Console.WriteLine(@"       ▀              ▀           █   ██ ".Pastel("#007200")+("v" + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString()).Pastel("#006400"));
+            Console.WriteLine(@"  ▄▀  █▄▄▄▄ ▄███▄   █▀▄▀█ █    ▄█    ▄      ▄▄▄▄▄   ".Pastel("bright-green"));
+            Console.WriteLine(@"▄▀    █  ▄▀ █▀   ▀  █ █ █ █    ██     █    █     ▀▄ ".Pastel("bright-green"));
+            Console.WriteLine(@"█ ▀▄  █▀▀▌  ██▄▄    █ ▄ █ █    ██ ██   █ ▄  ▀▀▀▀▄   ".Pastel("bright-green"));
+            Console.WriteLine(@"█   █ █  █  █▄   ▄▀ █   █ ███▄ ▐█ █ █  █  ▀▄▄▄▄▀    ".Pastel("bright-green"));
+            Console.WriteLine(@" ███    █   ▀███▀      █      ▀ ▐ █  █ █            ".Pastel("green"));
+            Console.WriteLine(@"       ▀              ▀           █   ██ ".Pastel("green")+("v" + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString()).Pastel("green"));
             Console.WriteLine($"{"gremlins".Pastel(color1)} is part of " + ConsoleHelper.GetVersionString(color2, color2));
         }
 

@@ -226,23 +226,41 @@ The clipboard for the console. *Platform: Windows*
 
 ## list
 
-Lists files like `ls`, in color. *Platform: Windows*
+Lists files like `ls`, with the options and the look of [eza](https://eza.rocks). *Platform: Windows*
 
     list -l
-    list -la --sort size C:\Windows
+    list -la --sort=size C:\Windows
+    list -T -L 2 src
+    list -l --time-style=relative *.cs
 
 | Option | Meaning |
 |---|---|
-| `-l`, `--long` | table with size, date, owner, ... |
-| `-a`, `--all` | hidden files, too |
-| `-F`, `--full` | everything there is |
-| `-1`, `--oneline` | one entry per line |
-| `-s`, `--sort <field>` | name, size, extension, modified, accessed, created, type |
-| `-r`, `--reverse` | the other way round |
-| `-d`, `--group-directories-first` / `-D`, `--only-dirs` | directories first, or only them |
-| `-i`, `--info`, `--encoding` | file type, encoding |
-| `-R`, `--streams` | alternate data streams |
-| `-B`, `--bytes`, `-h`, `--header` | exact sizes, header line |
+| `-1`, `--oneline`, `-G`, `--grid`, `-x`, `--across` | one entry per line, grid (default), grid sorted across |
+| `-l`, `--long` | table with attributes, size, owner and time |
+| `-R`, `--recurse`, `-T`, `--tree`, `-L`, `--level <n>` | with all subdirectories, as a tree, only n levels deep |
+| `-a`, `--all` | hidden files and names that start with a dot, too |
+| `-d`, `--treat-dirs-as-files`, `-D`, `--only-dirs`, `-f`, `--only-files` | directories themselves, only directories, only files |
+| `-I`, `--ignore-glob <patterns>`, `--no-symlinks` | leave out names (`"*.obj\|bin"`) or links |
+| `-s`, `--sort <field>`, `-r`, `--reverse` | name, Name, .name, .Name, size, extension, modified, age, accessed, created, type, none; the other way round |
+| `--group-directories-first`, `--group-directories-last` | directories first or last |
+| `-F`, `--classify`, `--icons`, `--hyperlink`, `--absolute`, `--no-quotes`, `-w`, `--width <n>` | how names are shown |
+| `--color <when>` | always, auto, never |
+| `-h`, `--header`, `-b`, `--binary`, `-B`, `--bytes` | header line, sizes in Ki/Mi, exact sizes |
+| `-m`, `--modified`, `-u`, `--accessed`, `-U`, `--created`, `-t`, `--time <field>` | which times |
+| `--time-style <style>` | default, iso, long-iso, full-iso, relative, `"+%d.%m.%Y"` |
+| `--no-permissions`, `--no-filesize`, `--no-user`, `--no-time` | leave out columns |
+
+Not in eza:
+
+| Option | Meaning |
+|---|---|
+| `-i`, `--info`, `--encoding` | file type, .NET version and signature; text encoding |
+| `-@`, `--extended`, `--streams` | alternate data streams |
+| `--full` | everything there is |
+| `list \\server` | the shares of a computer |
+
+Attributes: `d` directory, `l` link, `a` archive, `r` read-only, `W` no permission to write, `h` hidden, `s` system, `x` program,
+`!` permissions not readable.
 
 ## log
 

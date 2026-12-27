@@ -17,6 +17,7 @@ namespace img
 
         static void MainCore(string[] args)
         {
+            ConsoleExtensions.Enable(); // here the colors are the content, also in a file or pipe
             
 
             if (args.Length == 0 || args[0] == "--help")

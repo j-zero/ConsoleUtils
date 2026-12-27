@@ -65,6 +65,22 @@ public class FilesystemEntryInfo
         {
             return !IsLink ? null : GetFinalPathName(this.FullPath).Replace(@"\\?\",""); 
         } }
+    /// <summary>Target of a symbolic link or junction as it is stored, null for everything else (e.g. files in a cloud folder).</summary>
+    public string SymbolicTarget
+    {
+        get
+        {
+            if (!_symbolicTargetRead)
+            {
+                _symbolicTargetRead = true;
+                try { _symbolicTarget = !IsLink ? null : ((FileSystemInfo)_fileInfo ?? _directoryInfo)?.LinkTarget; }
+                catch (Exception) { } // not readable
+            }
+            return _symbolicTarget;
+        }
+    }
+    private string _symbolicTarget;
+    private bool _symbolicTargetRead;
     public string ColorString {  get { return _colorString ?? (_colorString = _GetColorString()); } }
     private string _colorString;
     public string BaseDirectory { 
@@ -186,7 +202,7 @@ public class FilesystemEntryInfo
             if (this.IsDirectory)
                 return FileTypes.Directory;
             if (!_fileType.HasValue)
-                _fileType = FileDefinitions.GetFileTypeByExtension(this.Extension);
+                _fileType = FileDefinitions.GetFileTypeByExtension(string.IsNullOrEmpty(this.Extension) ? this.Name : this.Extension); // Makefile
             return _fileType.Value;
         }
     }
@@ -694,16 +710,16 @@ public class FilesystemEntryInfo
     private string _GetColorString()
     {
         string result = ColorTheme.File; // default color
-        if (this.IsLink)
+        if (this.SymbolicTarget != null)
             return ColorTheme.Symlink;
         if (this.IsDirectory)
             return ColorTheme.Directory;
         if (this.IsShare && this.HasHiddenAttribute)
-            return "#" + ColorTheme.DarkColor;
+            return ColorTheme.DarkColor;
         if (this.IsShare)
             return ColorTheme.Directory;
         if (this.IsFile) {
-            string color = ColorTheme.GetColorByExtension(this.Extension);
+            string color = ColorTheme.GetColorByFileType(this.FileType);
             return color != null ? color : result;
             ;
         }

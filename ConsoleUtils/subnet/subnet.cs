@@ -12,15 +12,15 @@ namespace subnet
     internal class subnet
     {
         static string defaultIP = "0.0.0.0";
-        static string color1 = "#00b4d8";
-        static string color2 = "#0077b6";
+        static string color1 = "bright-cyan";
+        static string color2 = "cyan";
         static void ShowVersion()
         {
             string version_string = ("v" + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString());
-            Console.WriteLine( @"         _           _   ".Pastel("#caf0f8"));
-            Console.WriteLine( @" ___ _ _| |_ ___ ___| |_ ".Pastel("#90e0ef"));
-            Console.WriteLine( @"|_ -| | | . |   | -_|  _|".Pastel("#00b4d8"));
-            Console.WriteLine((@"|___|___|___|_|_|___|_| "  + version_string).Pastel("#0077b6"));
+            Console.WriteLine( @"         _           _   ".Pastel("bright-cyan"));
+            Console.WriteLine( @" ___ _ _| |_ ___ ___| |_ ".Pastel("bright-cyan"));
+            Console.WriteLine( @"|_ -| | | . |   | -_|  _|".Pastel("bright-cyan"));
+            Console.WriteLine((@"|___|___|___|_|_|___|_| "  + version_string).Pastel("cyan"));
             
         }
         static void Main(string[] args)
@@ -103,7 +103,6 @@ namespace subnet
                 }
 
 
-                //Color highlight = Color.LightSkyBlue;
 
                 ShowVersion();
                 Console.WriteLine();
@@ -116,8 +115,6 @@ namespace subnet
                 var nextNet = bc + 1;
                 var prevNet = net - 1;
 
-                //Console.WriteLine($"{"CIDR:".Pastel(Color.White)}      {intToAddr(net)}{cidr.ToString().Pastel(highlight)}");
-                //Console.WriteLine($"{"Mask:".Pastel(Color.White)}      {"/".Pastel(Color.White)}{cidr.ToString().Pastel(highlight)}, {intToAddr(mask)}");
 
                 if (cidr != 32)
                 {
@@ -141,7 +138,6 @@ namespace subnet
                 }
                 else
                 {
-                    //Console.WriteLine($"{"Hosts:".Pastel(Color.White)}            {"1".Pastel(color1)}");
 
                 }
 

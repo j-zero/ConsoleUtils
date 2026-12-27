@@ -103,7 +103,7 @@ Run with `dotnet test ConsoleUtils/cross.core.tests`; the CI workflow runs them 
 ## Remaining technical debt
 
 * **Tool-specific copies of shared code:** `rip` has its own `FileAndDirectoryFilter.cs` (different API than the one in `windows.core`),
-  `events` has its own colour palette `EventColors`.
+  `events` has its own list of color names `EventColors`.
 * **Command line handling:** `mk`, `path` and `open` use the raw command line as one path instead of the parsed arguments.
 * **Few tests:** only `cross.core.tests` exists.
 * **CI:** the release job of the workflow has not run on GitHub yet.

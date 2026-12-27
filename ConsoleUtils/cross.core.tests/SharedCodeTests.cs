@@ -53,6 +53,18 @@ public class SharedCodeTests
         Assert.StartsWith(target + Path.DirectorySeparatorChar, SafePath.Below(target, path));
     }
 
+    [Fact]
+    public void ValuesWithAnEqualSign()
+    {
+        Assert.Equal(7, Parse("--lines=7").Single(o => o.Name == "lines").Int);
+        Assert.Equal("a=b", Parse("--file=a=b").Single(o => o.Name == "file").String);
+        Assert.Equal(7, Parse("-hn=7").Single(o => o.Name == "lines").Int);
+        Assert.True(Parse("--head=always").HasFlag("head"));
+        Assert.False(Parse("--head=never").HasFlag("head"));
+        Assert.Throws<ArgumentException>(() => Parse("--head=5"));
+        Assert.Throws<ArgumentException>(() => Parse("--unknown=5"));
+    }
+
     static CmdParser Parse(params string[] args)
     {
         var cmd = new CmdParser(args)

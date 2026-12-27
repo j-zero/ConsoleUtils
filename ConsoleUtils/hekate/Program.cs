@@ -172,25 +172,25 @@ namespace hekate
 
         static void ShowVersion()
         {
-            Console.WriteLine(@" ▄  █ ▄███▄   █  █▀ ██     ▄▄▄▄▀ ▄███▄   ".Pastel("#64b5f6"));
-            Console.WriteLine(@"█   █ █▀   ▀  █▄█   █ █ ▀▀▀ █    █▀   ▀  ".Pastel("#42a5f5"));
-            Console.WriteLine(@"██▀▀█ ██▄▄    █▀▄   █▄▄█    █    ██▄▄    ".Pastel("#2196f3"));
-            Console.WriteLine(@"█   █ █▄   ▄▀ █  █  █  █   █     █▄   ▄▀ ".Pastel("#1e88e5"));
-            Console.WriteLine(@"   █  ▀███▀     █      █  ▀      ▀███▀   ".Pastel("#1976d2"));
-            Console.WriteLine(@"  ▀            ▀      █                  ".Pastel("#1565c0"));
-            Console.WriteLine(@"                     ▀ ".Pastel("#0d47a1") +("v" + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString()).Pastel("#0d47a1"));
+            Console.WriteLine(@" ▄  █ ▄███▄   █  █▀ ██     ▄▄▄▄▀ ▄███▄   ".Pastel("bright-cyan"));
+            Console.WriteLine(@"█   █ █▀   ▀  █▄█   █ █ ▀▀▀ █    █▀   ▀  ".Pastel("bright-cyan"));
+            Console.WriteLine(@"██▀▀█ ██▄▄    █▀▄   █▄▄█    █    ██▄▄    ".Pastel("bright-cyan"));
+            Console.WriteLine(@"█   █ █▄   ▄▀ █  █  █  █   █     █▄   ▄▀ ".Pastel("cyan"));
+            Console.WriteLine(@"   █  ▀███▀     █      █  ▀      ▀███▀   ".Pastel("cyan"));
+            Console.WriteLine(@"  ▀            ▀      █                  ".Pastel("cyan"));
+            Console.WriteLine(@"                     ▀ ".Pastel("cyan") +("v" + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString()).Pastel("cyan"));
             Console.WriteLine("hekate is part of " + ConsoleHelper.GetVersionString());
         }
         static void ShowHelp(bool more = true)
         {
             ShowVersion();
-            Console.WriteLine($"Usage: {AppDomain.CurrentDomain.FriendlyName.Pastel("64b5f6")} [{"Verb".Pastel("1976d2")}] [{"Options".Pastel("1976d2")}]\n");
+            Console.WriteLine($"Usage: {AppDomain.CurrentDomain.FriendlyName.Pastel("bright-cyan")} [{"Verb".Pastel("cyan")}] [{"Options".Pastel("cyan")}]\n");
             if(more)
-                Console.WriteLine($"For more options, use {"--help".Pastel("64b5f6")}");
-            Console.WriteLine($"{"Verb".Pastel("1976d2")}s:");
+                Console.WriteLine($"For more options, use {"--help".Pastel("bright-cyan")}");
+            Console.WriteLine($"{"Verb".Pastel("cyan")}s:");
             foreach (CmdOption c in cmd.SelectVerbs.OrderBy(x => x.Name))
             {
-                string l = $"  {c.Name}".Pastel("64b5f6") + (!string.IsNullOrEmpty(c.ShortName) ? $", {("" + c.ShortName).Pastel("64b5f6")}" : "") + (c.Parameters.Count > 0 && c.CmdType != CmdCommandTypes.FLAG ? " <" + string.Join(", ", c.Parameters.Select(x => x.Type.ToString().ToLower().Pastel("1976d2")).ToArray()) + ">" : "") + ": " + c.Description;
+                string l = $"  {c.Name}".Pastel("bright-cyan") + (!string.IsNullOrEmpty(c.ShortName) ? $", {("" + c.ShortName).Pastel("bright-cyan")}" : "") + (c.Parameters.Count > 0 && c.CmdType != CmdCommandTypes.FLAG ? " <" + string.Join(", ", c.Parameters.Select(x => x.Type.ToString().ToLower().Pastel("cyan")).ToArray()) + ">" : "") + ": " + c.Description;
                 Console.WriteLine(l);
             }
         }
@@ -199,10 +199,10 @@ namespace hekate
         {
             ShowHelp(false);
             
-            Console.WriteLine($"\n{"Options".Pastel("1976d2")}:");
+            Console.WriteLine($"\n{"Options".Pastel("cyan")}:");
             foreach (CmdOption c in cmd.SelectOptions.OrderBy(x => x.Name))
             {
-                string l = $"  --{c.Name}".Pastel("64b5f6") + (!string.IsNullOrEmpty(c.ShortName) ? $", {("-" + c.ShortName).Pastel("64b5f6")}" : "") + (c.Parameters.Count > 0 && c.CmdType != CmdCommandTypes.FLAG ? " <" + string.Join(", ", c.Parameters.Select(x => x.Type.ToString().ToLower().Pastel("1976d2")).ToArray()) + ">" : "") + ": " + c.Description;
+                string l = $"  --{c.Name}".Pastel("bright-cyan") + (!string.IsNullOrEmpty(c.ShortName) ? $", {("-" + c.ShortName).Pastel("bright-cyan")}" : "") + (c.Parameters.Count > 0 && c.CmdType != CmdCommandTypes.FLAG ? " <" + string.Join(", ", c.Parameters.Select(x => x.Type.ToString().ToLower().Pastel("cyan")).ToArray()) + ">" : "") + ": " + c.Description;
                 Console.WriteLine(l);
             }
             Environment.Exit(0);

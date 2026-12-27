@@ -13,8 +13,8 @@ namespace lognote
 {
     internal class Program
     {
-        static string color1 = "cb997e";
-        static string color2 = "b7b7a4";
+        static string color1 = "bright-yellow";
+        static string color2 = "default";
         //static bool debug = false;
         static bool exit = false;
         static string prompt = " $ ".Pastel(color1);
@@ -209,12 +209,12 @@ namespace lognote
 
         static void ShowVersion()
         {
-            Console.WriteLine(@"█    ████▄   ▄▀     ▄   ████▄    ▄▄▄▄▀ ▄███▄   ".Pastel("#b98b73"));
-            Console.WriteLine(@"█    █   █ ▄▀        █  █   █ ▀▀▀ █    █▀   ▀  ".Pastel("#cb997e"));
-            Console.WriteLine(@"█    █   █ █ ▀▄  ██   █ █   █     █    ██▄▄    ".Pastel("#ddbea9"));
-            Console.WriteLine(@"███▄ ▀████ █   █ █ █  █ ▀████    █     █▄   ▄▀ ".Pastel("#ffe8d6"));
-            Console.WriteLine(@"    ▀       ███  █  █ █         ▀      ▀███▀   ".Pastel("#d4c7b0"));
-            Console.WriteLine((@"                 █   ██  v" + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString()).Pastel("#b7b7a4"));
+            Console.WriteLine(@"█    ████▄   ▄▀     ▄   ████▄    ▄▄▄▄▀ ▄███▄   ".Pastel("yellow"));
+            Console.WriteLine(@"█    █   █ ▄▀        █  █   █ ▀▀▀ █    █▀   ▀  ".Pastel("bright-yellow"));
+            Console.WriteLine(@"█    █   █ █ ▀▄  ██   █ █   █     █    ██▄▄    ".Pastel("bright-yellow"));
+            Console.WriteLine(@"███▄ ▀████ █   █ █ █  █ ▀████    █     █▄   ▄▀ ".Pastel("bright-yellow"));
+            Console.WriteLine(@"    ▀       ███  █  █ █         ▀      ▀███▀   ".Pastel("default"));
+            Console.WriteLine((@"                 █   ██  v" + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString()).Pastel("default"));
 
             Console.WriteLine($"{"lognote".Pastel(color1)} is part of " + ConsoleHelper.GetVersionString(color2, color2));
         }

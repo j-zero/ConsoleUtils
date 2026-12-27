@@ -16,8 +16,8 @@ namespace chaos
         static Encoding encoding = Encoding.UTF8;
         static Encoding defaultEncoding = Encoding.UTF8;
 
-        static string color1 = "88d4ab";
-        static string color2 = "56ab91";
+        static string color1 = "bright-cyan";
+        static string color2 = "cyan";
 
         static int Main(string[] args) => ConsoleHelper.Run(() => { MainCore(args); return 0; });
 
@@ -94,12 +94,12 @@ namespace chaos
                             }
                             catch
                             {
-                                Die("Invalid codepage for " + "--encoding".Pastel("#a71e34") + ": \"" + str_encoding + "\"", 2);
+                                Die("Invalid codepage for " + "--encoding".Pastel("red") + ": \"" + str_encoding + "\"", 2);
                             }
                         }
                         else
                         {
-                            Die("Unkown option for " + "--encoding".Pastel("#a71e34") + ": \"" + str_encoding + "\"", 2);
+                            Die("Unkown option for " + "--encoding".Pastel("red") + ": \"" + str_encoding + "\"", 2);
                         }
                         break;
                 }
@@ -214,13 +214,13 @@ namespace chaos
 
         static void ShowVersion()
         {
-            Console.WriteLine(@"▄█▄     ▄  █ ██   ████▄    ▄▄▄▄▄   ".Pastel("#99e2b4"));
-            Console.WriteLine(@"█▀ ▀▄  █   █ █ █  █   █   █     ▀▄ ".Pastel("#88d4ab"));
-            Console.WriteLine(@"█   ▀  ██▀▀█ █▄▄█ █   █ ▄  ▀▀▀▀▄   ".Pastel("#78c6a3"));
-            Console.WriteLine(@"█▄  ▄▀ █   █ █  █ ▀████  ▀▄▄▄▄▀    ".Pastel("#67b99a"));
-            Console.WriteLine(@"▀███▀     █     █ ".Pastel("#56ab91") + ("v" + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString()).Pastel("#358f80"));
-            Console.WriteLine(@"         ▀     █                   ".Pastel("#469d89"));
-            Console.WriteLine(@"              ▀                    ".Pastel("#358f80"));
+            Console.WriteLine(@"▄█▄     ▄  █ ██   ████▄    ▄▄▄▄▄   ".Pastel("bright-cyan"));
+            Console.WriteLine(@"█▀ ▀▄  █   █ █ █  █   █   █     ▀▄ ".Pastel("bright-cyan"));
+            Console.WriteLine(@"█   ▀  ██▀▀█ █▄▄█ █   █ ▄  ▀▀▀▀▄   ".Pastel("bright-cyan"));
+            Console.WriteLine(@"█▄  ▄▀ █   █ █  █ ▀████  ▀▄▄▄▄▀    ".Pastel("bright-cyan"));
+            Console.WriteLine(@"▀███▀     █     █ ".Pastel("cyan") + ("v" + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString()).Pastel("cyan"));
+            Console.WriteLine(@"         ▀     █                   ".Pastel("cyan"));
+            Console.WriteLine(@"              ▀                    ".Pastel("cyan"));
             Console.WriteLine($"{"chaos".Pastel(color1)} is part of " + ConsoleHelper.GetVersionString(color2, color2));
         }
 

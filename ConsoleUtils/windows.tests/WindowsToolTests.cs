@@ -62,6 +62,34 @@ public class WindowsToolTests : ToolRunner
     }
 
     [Fact]
+    public void ListShowsTheStateInGit()
+    {
+        void Git(params string[] args)
+        {
+            var start = new System.Diagnostics.ProcessStartInfo("git") { WorkingDirectory = directory };
+            foreach (string arg in new[] { "-c", "user.name=test", "-c", "user.email=test@example.org" }.Concat(args))
+                start.ArgumentList.Add(arg);
+            using var process = System.Diagnostics.Process.Start(start);
+            process.WaitForExit();
+            Assert.Equal(0, process.ExitCode);
+        }
+        Git("init", "-q", "-b", "main");
+        foreach (string name in new[] { "a.txt", "b.txt" })
+            Write(name, "x\r\n"); // also with core.autocrlf, the default of git for Windows
+        Write(".gitignore", "*.log\r\n");
+        Git("add", ".");
+        Git("commit", "-q", "-m", "one");
+        Write("b.txt", "y\r\n");
+        Write("c.log", "x");
+        Write("d.txt", "x");
+
+        string[] options = { "-l", "--no-permissions", "--no-filesize", "--no-user", "--no-time" };
+        Assert.Equal("-- a.txt\n-M b.txt\n-I c.log\n-N d.txt\n", RunIn(directory, "list", options.Append("--git").ToArray()).Output);
+        Assert.Equal("a.txt\nb.txt\nd.txt\n", RunIn(directory, "list", "--git-ignore").Output);
+        Assert.StartsWith("+ main ", RunIn(directory, "list", options.Append("--git-repos").Append("-d").Append(directory).ToArray()).Output);
+    }
+
+    [Fact]
     public void CoffeePassesOptionsAndExitCode()
     {
         Assert.Equal(3, Run("coffee", "--start", "cmd", "/c", "exit", "3").ExitCode);

@@ -44,7 +44,7 @@ namespace list
         int Width => FixedWidth ??= ConsoleHelper.Width;
 
         readonly bool tree, across, binary, bytes, classify, absolute, icons, hyperlink, quotes;
-        readonly bool permissions, size, user;
+        readonly bool permissions, size, user, git, repositories, repositoryStatus;
         readonly string timeStyle;
         readonly List<Column> times = new();
         DateTime now => _now ??= DateTime.Now;
@@ -64,6 +64,13 @@ namespace list
             permissions = !cmd.HasFlag("no-permissions");
             size = !cmd.HasFlag("no-filesize");
             user = !cmd.HasFlag("no-user");
+
+            if (!cmd.HasFlag("no-git"))
+            {
+                git = cmd.HasFlag("git");
+                repositoryStatus = cmd.HasFlag("git-repos");
+                repositories = repositoryStatus || cmd.HasFlag("git-repos-no-status");
+            }
 
             timeStyle = cmd["time-style"].String;
             if (timeStyle != "default")
@@ -138,6 +145,9 @@ namespace list
             if (user) columns.Add(new Column { Title = "User", Cell = Owner });
             columns.AddRange(times);
             if (Encoding) columns.Add(new Column { Title = "Encoding", Cell = e => e.IsFile ? (e.Encoding ?? "").Pastel(ColorTheme.Comment) : "-".Pastel(ColorTheme.DarkText) });
+
+            if (git && GitView.HasRepository(items)) columns.Add(new Column { Title = "Git", Cell = GitView.Status });
+            if (repositories) columns.Add(new Column { Title = "Git Repo", Cell = e => GitView.Repository(e, repositoryStatus) });
 
             foreach (var column in columns)
             {

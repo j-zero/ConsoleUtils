@@ -22,6 +22,7 @@ namespace list
         static bool showHidden;
         static bool failed;
         static Regex[] ignored; // --ignore-glob
+        static bool gitIgnore;
         static int maxLevel = int.MaxValue;
 
         static void FlushOutput()
@@ -85,6 +86,12 @@ namespace list
                 {"no-time","", CmdCommandTypes.FLAG, "leave out the time" },
                 {"extended","@", CmdCommandTypes.FLAG, "show NTFS alternate data streams" },
 
+                {"git","", CmdCommandTypes.FLAG, "show the state in git: first the index, then the file (N new, M modified, D deleted, T type, I ignored, U conflict)" },
+                {"git-ignore","", CmdCommandTypes.FLAG, "leave out what .gitignore excludes" },
+                {"git-repos","", CmdCommandTypes.FLAG, "show the branch of repositories and if there are changes (| no, + yes)" },
+                {"git-repos-no-status","", CmdCommandTypes.FLAG, "show only the branch of repositories, faster" },
+                {"no-git","", CmdCommandTypes.FLAG, "switch the options for git off" },
+
                 {"streams","", CmdCommandTypes.FLAG, "same as --extended" },
                 {"encoding","", CmdCommandTypes.FLAG, "show the text encoding" },
                 {"info","i", CmdCommandTypes.FLAG, "show file type, times, .NET version and digital signature" },
@@ -146,6 +153,7 @@ namespace list
 
             bool full = cmd.HasFlag("full");
             showHidden = cmd.HasFlag("all") || full;
+            gitIgnore = cmd.HasFlag("git-ignore") && !cmd.HasFlag("no-git");
             maxLevel = Number("level") ?? int.MaxValue;
             if (cmd["ignore-glob"].String != null)
                 ignored = cmd["ignore-glob"].String.Split('|', StringSplitOptions.RemoveEmptyEntries).Select(ListFormat.Wildcard).ToArray();
@@ -270,7 +278,7 @@ namespace list
                 {
                     if (!showHidden && (info.Name.StartsWith('.') || (info.Attributes & FileAttributes.Hidden) != 0))
                         continue;
-                    if (IsIgnored(info.Name))
+                    if (IsIgnored(info.Name) || gitIgnore && GitView.IsIgnored(info))
                         continue;
                     entries.Add(new ListItem(new FilesystemEntryInfo(info)));
                 }

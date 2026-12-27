@@ -14,15 +14,52 @@ Most tools show all options with `--help`. How finished they are is in [STATUS.m
 
 ## bits
 
-Guesses what an input is and shows everything it can mean: a number as decimal, hex, octal and binary, as a color, a date and a size,
-hex bytes as a hex dump, other text as Rot13 and Base64. *Platform: any*
+Shows everything an input can mean and calculates like a small Mathematica. *Platform: any*
 
     bits 255
-    bits 0xff            # also ff or #ff
-    bits 0b1010
-    bits 10k             # 10000 bytes in kilobytes, kibibytes, ...
+    bits 0xff            # also ff, #ff, 0b11111111, 0o377, 0377
+    bits 4GiB            # sizes: kB, KiB, Mbit, ...
+    bits "de ad be ef"   # bytes in hex
+    bits 2026-12-27      # date, also as unix time and ticks
+    bits "1/3 + 1/6"     # calculate
 
-Without an argument it asks for numbers.
+| Input | Shows |
+|---|---|
+| number | decimal, hex, octal, binary, prime factors, size; where it fits also signed, float, character, color, IPv4, permissions, date |
+| size, address, date | the same for its number |
+| bytes in hex | hex dump, text, number in both byte orders |
+| text | length, Rot13, Base64 in both directions, hex |
+| formula | the exact result, then its decimal value |
+
+| Option | Meaning |
+|---|---|
+| `-a`, `--all` | everything a number can mean, also what is not likely |
+| `-s`, `--short` | only the result |
+| `-x`, `--hex`, `-d`, `--decimal`, `-o`, `--octal`, `-b`, `--binary` | only the result, in this notation: `bits --hex "1 << 20"` |
+
+Without an input it asks for it. There the options are commands with the same names (`all`, `short`, `hex`, ...), and `vars`, `clear`, `help`
+and `quit`. Put formulas in quotes, the shell uses characters like `*`, `^` and `<` itself.
+
+The calculator is exact: `0.1 + 0.2` is `3/10`, `sqrt(8)` is `2*sqrt(2)`, numbers can have any length.
+
+| Formula | Meaning |
+|---|---|
+| `+ - * / ^ !`, `a % b`, `& \| xor ~ << >>` | calculate, also with bits |
+| `x = 5`, `f(x) = x^2 + 1`, `%` | variable, own function, the last result |
+| `pi e i`, `sin cos tan asin acos atan sinh cosh tanh sqrt cbrt exp ln log log2 log10 abs` | constants and functions, `log(b, x)` to the base b |
+| `floor ceil round trunc sign min max mod gcd lcm` | numbers |
+| `factorial binomial fibonacci isprime nextprime factors modpow popcount bitlen` | whole numbers |
+| `solve(x^2 - x == 1, x)`, `solve({x + y == 3, x - y == 1}, {x, y})` | solve equations |
+| `diff(x^3, x)`, `integrate(x^2, x)`, `integrate(x^2, {x, 0, 1})` | derivative, integral, area |
+| `simplify expand factor together` | change formulas: `factor(x^2 - 1)` |
+| `sum(i^2, {i, 1, 10})`, `product`, `table` | for each i |
+| `taylor(sin(x), x, 0, 5)` | series |
+| `N(pi)`, `N(pi, 50)` | as a decimal number, with 50 digits |
+| `x^2 /. x -> 3`, `if(x > 0, 1, -1)` | insert a value, decide |
+
+The notation of Mathematica also works: `Solve[x^2 == 2, x]`, `Sin[Pi/3]`, `f[x_] := x^2`, `x^3 Sin[x]`.
+
+Equations and integrals without an exact solution are calculated approximately, equations between -100 and 100.
 
 ## certy
 
@@ -250,6 +287,10 @@ Lists files like `ls`, with the options and the look of [eza](https://eza.rocks)
 | `-m`, `--modified`, `-u`, `--accessed`, `-U`, `--created`, `-t`, `--time <field>` | which times |
 | `--time-style <style>` | default, iso, long-iso, full-iso, relative, `"+%d.%m.%Y"` |
 | `--no-permissions`, `--no-filesize`, `--no-user`, `--no-time` | leave out columns |
+| `--git` | state in git, see below |
+| `--git-ignore` | leave out what `.gitignore` excludes |
+| `--git-repos`, `--git-repos-no-status` | branch of repositories and `+` for changes, or only the branch |
+| `--no-git` | switches the options for git off |
 
 Not in eza:
 
@@ -262,6 +303,9 @@ Not in eza:
 
 Attributes: `d` directory, `l` link, `a` archive, `r` read-only, `W` no permission to write, `h` hidden, `s` system, `x` program,
 `!` permissions not readable.
+
+`list -l --git` shows two letters: the first is what was added for the next commit, the second what changed since. `N` new, `M` modified,
+`D` deleted, `T` other type, `I` ignored, `U` conflict. A directory shows the state of its content. git does not have to be installed.
 
 ## log
 

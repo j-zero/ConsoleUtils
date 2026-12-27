@@ -63,7 +63,7 @@ public class ToolTests : ToolRunner
     {
         var result = Run("bits", input);
         Assert.Equal(0, result.ExitCode);
-        Assert.Matches($@"(?m)^decimal\s*: {expected} \(", result.Output);
+        Assert.Matches($@"(?m)^decimal\s*: {expected}( \(|$)", result.Output);
     }
 
     [Fact]

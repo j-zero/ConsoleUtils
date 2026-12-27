@@ -29,7 +29,7 @@ The solution is organised in the solution folders *Libraries*, *Tools* and *Prot
 
 | Executable | Purpose | Platform | Uses | LOC |
 |---|---|---|---|---:|
-| `bits` | convert numbers / show bits | any | cross | 628 |
+| `bits` | show what a number or text can mean, calculator with formulas | any | cross | 3431 |
 | `certy` | show the TLS certificate (and chain) of `host:port` | any | cross | 700 |
 | `chaos` | shuffle, sort and de-duplicate lines of text | any | cross | 322 |
 | `coffee` | keep the system awake, optionally while running a command | win | cross, win | 196 |
@@ -45,7 +45,7 @@ The solution is organised in the solution folders *Libraries*, *Tools* and *Prot
 | `hekate` | Windows Credential Manager utility | win | cross, win | 661 |
 | `img` | render an image in the console | win | cross | 150 |
 | `kb` | console clipboard tool (text, html, rtf, csv, images, files, raw formats) | win | cross | 1057 |
-| `list` | `ls`-like file listing with owner, attributes, MIME info, ADS | win | cross, win | 867 |
+| `list` | `ls`-like file listing with owner, attributes, git state, MIME info, ADS | win | cross, win | 1028 |
 | `log` | note taking / log book in `Documents\LogNote` | win | cross, win | 472 |
 | `mk` | `touch` – create files | any | – | 83 |
 | `open` | open a file/folder/URL with the default application | win | – | 151 |
@@ -62,7 +62,7 @@ The solution is organised in the solution folders *Libraries*, *Tools* and *Prot
 
 | Library | Purpose | Platform | LOC |
 |---|---|---|---:|
-| `cross.core` | command line parser, console helpers and colors (Pastel), `AnsiText` (measure/pad/truncate colored strings), console helpers (`Width`, `IsInteractive`, `Run` error frame), hashes/CRC (`Crc32/64`, `Elf32`), MIME detection, `ReadLine`, file type definitions, encoding/convert/string/unit helpers | any | 4326 |
+| `cross.core` | command line parser, console helpers and colors (Pastel), `AnsiText` (measure/pad/truncate colored strings), console helpers (`Width`, `IsInteractive`, `Run` error frame), hashes/CRC (`Crc32/64`, `Elf32`), MIME detection, `ReadLine`, file type definitions, encoding/convert/string/unit helpers, `Git` (reads repositories without git) | any | 5966 |
 | `windows.core` | file system entries with owner/ACL/links/ADS (`FilesystemEntryInfo`), wildcard file filter, network shares, NTFS data streams, parent process, `ConsoleWindow` (started from Explorer?), `PathHelper`, Windows helpers | win | 2162 |
 | `SevenZipExtractor` | C# wrapper for `7z.dll` (x64 and x86 DLL included) | win (native DLL) | 1824 |
 

@@ -3,6 +3,9 @@ using Xunit;
 
 public class AnsiTextTests
 {
+    // Pastel switches colors off on build servers
+    public AnsiTextTests() { ConsoleExtensions.Enable(); }
+
     [Fact]
     public void PastelAddsControlCodesButNotVisibleLength()
     {

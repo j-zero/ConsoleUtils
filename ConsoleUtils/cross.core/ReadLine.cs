@@ -119,10 +119,9 @@ namespace System
             if (count > _cursorPos)
                 count = _cursorPos;
 
-            if (count > Console2.CursorLeft)
-                Console2.SetCursorPosition(Console2.BufferWidth - 1, Console2.CursorTop - 1);
-            else
-                Console2.SetCursorPosition(Console2.CursorLeft - count, Console2.CursorTop);
+            // the text can reach over several lines
+            int position = Console2.CursorTop * Console2.BufferWidth + Console2.CursorLeft - count;
+            Console2.SetCursorPosition(position % Console2.BufferWidth, position / Console2.BufferWidth);
 
             _cursorPos -= count;
         }
@@ -374,10 +373,12 @@ namespace System
                     else
                         line.Append(_completions[i].Pastel(ColorTheme.Default2));
 
-                    int fill = AutoCompleteColumnLength - (line.Length % AutoCompleteColumnLength);
+                    // without the codes for the colors
+                    int length = line.ToString().VisibleLength();
+                    int fill = AutoCompleteColumnLength - (length % AutoCompleteColumnLength);
                     line.Append(' ', fill);
 
-                    if (line.Length >= AutoCompleteColumns * AutoCompleteColumnLength)
+                    if (length + fill >= AutoCompleteColumns * AutoCompleteColumnLength)
                     {
                         Console.WriteLine(line.ToString());
                         line.Clear();

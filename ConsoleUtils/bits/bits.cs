@@ -102,6 +102,8 @@ namespace bits
                 ShowVersion();
                 Console.WriteLine($"Numbers, text or formulas, {"help".Pastel(color1)} shows examples, {"quit".Pastel(color1)} ends.");
                 ReadLine.HistoryEnabled = true;
+                ReadLine.RollingComplete = false; // like in a shell: the common part first, then a list
+                ReadLine.AutoCompletionHandler = new Completion(options.Select(o => o[0]).Concat(new[] { "vars", "clear", "quit" }).ToArray(), () => calculator.Names);
             }
             bool ok = true;
             while (true)
@@ -305,6 +307,7 @@ namespace bits
             {
                 Row("vars, clear", "show or forget all variables and functions");
                 Row("quit", "end");
+                Row("Tab", "complete commands, functions and your own names");
             }
 
             Title("Numbers");

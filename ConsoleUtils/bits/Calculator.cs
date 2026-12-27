@@ -41,6 +41,9 @@ namespace bits
             _variables.OrderBy(v => v.Key, StringComparer.Ordinal).Select(v => $"{v.Key} = {v.Value}")
                 .Concat(_functions.OrderBy(f => f.Key, StringComparer.Ordinal).Select(f => $"{f.Key}({f.Value}) = {Raw(f.Value.Body)}"));
 
+        /// <summary>For the completion: variables, and functions with a bracket.</summary>
+        public IEnumerable<string> Names => _variables.Keys.Concat(_functions.Keys.Select(f => f + "("));
+
         public bool Knows(string name) => _variables.ContainsKey(name);
 
         public void Clear()

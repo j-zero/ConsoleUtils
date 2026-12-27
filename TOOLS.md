@@ -38,7 +38,7 @@ Shows everything an input can mean and calculates like a small Mathematica. *Pla
 | `-x`, `--hex`, `-d`, `--decimal`, `-o`, `--octal`, `-b`, `--binary` | only the result, in this notation: `bits --hex "1 << 20"` |
 
 Without an input it asks for it. There the options are commands with the same names (`all`, `short`, `hex`, ...), and `vars`, `clear`, `help`
-and `quit`. Put formulas in quotes, the shell uses characters like `*`, `^` and `<` itself.
+and `quit`. The tab key completes commands, functions and your own names. Put formulas in quotes, the shell uses characters like `*`, `^` and `<` itself.
 
 The calculator is exact: `0.1 + 0.2` is `3/10`, `sqrt(8)` is `2*sqrt(2)`, numbers can have any length.
 

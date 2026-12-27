@@ -23,6 +23,8 @@
     <Copyright>Copyright © 2022-2026 j-zero and contributors</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/j-zero/ConsoleUtils</RepositoryUrl>
+    <!-- the tools run for a fraction of a second, collecting data for later optimization only costs time -->
+    <TieredPGO>false</TieredPGO>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- Windows-only calls are intended, the projects that need them target net10.0-windows -->
     <NoWarn>$(NoWarn);CA1416</NoWarn>

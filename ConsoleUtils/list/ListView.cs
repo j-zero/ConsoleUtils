@@ -20,19 +20,35 @@ namespace list
         public string Path { get; set; }
         /// <summary>The lines in front of the name in a tree.</summary>
         public string TreeLine { get; set; } = "";
+        /// <summary>For the order.</summary>
+        public long Key;
+        public int Index;
+    }
+
+    // a class and not a tuple: lists of tuples would have to be compiled at every start
+    internal class Column
+    {
+        public string Title;
+        public bool Right;
+        public Func<FilesystemEntryInfo, string> Cell;
+        public string[] Cells;
+        public int Width;
     }
 
     /// <summary>Writes entries as grid, lines or table, in the colors of eza.</summary>
     internal class ListView
     {
         public bool Long, OneLine, Info, Streams, Encoding, Header;
-        public int Width;
+        /// <summary>--width, null for the width of the console.</summary>
+        public int? FixedWidth;
+        int Width => FixedWidth ??= ConsoleHelper.Width;
 
         readonly bool tree, across, binary, bytes, classify, absolute, icons, hyperlink, quotes;
         readonly bool permissions, size, user;
         readonly string timeStyle;
-        readonly List<(string Title, Func<FilesystemEntryInfo, DateTime> Get)> times = new();
-        readonly DateTime now = DateTime.Now;
+        readonly List<Column> times = new();
+        DateTime now => _now ??= DateTime.Now;
+        DateTime? _now;
 
         public ListView(CmdParser cmd)
         {
@@ -50,7 +66,8 @@ namespace list
             user = !cmd.HasFlag("no-user");
 
             timeStyle = cmd["time-style"].String;
-            ListFormat.Time(now, timeStyle, now); // an unknown style is an error, even if there is nothing to show
+            if (timeStyle != "default")
+                ListFormat.Time(now, timeStyle, now); // an unknown style is an error, even if there is nothing to show
 
             string time = cmd["time"].String;
             if (time != null && !new[] { "mod", "modified", "acc", "accessed", "cr", "created" }.Contains(time))
@@ -60,9 +77,9 @@ namespace list
             bool modified = cmd.HasFlag("modified") || time == "mod" || time == "modified" || !accessed && !created;
             if (!cmd.HasFlag("no-time"))
             {
-                if (modified) times.Add(("Date Modified", e => e.LastWriteTime));
-                if (created) times.Add(("Date Created", e => e.CreationTime));
-                if (accessed) times.Add(("Date Accessed", e => e.LastAccessTime));
+                if (modified) times.Add(new Column { Title = "Date Modified", Cell = e => Time(e, e.LastWriteTime) });
+                if (created) times.Add(new Column { Title = "Date Created", Cell = e => Time(e, e.CreationTime) });
+                if (accessed) times.Add(new Column { Title = "Date Accessed", Cell = e => Time(e, e.LastAccessTime) });
             }
         }
 
@@ -81,8 +98,14 @@ namespace list
 
         void Grid(List<ListItem> items)
         {
-            var names = items.Select(i => Name(i, false)).ToList();
-            var cells = names.Select(n => n.VisibleLength()).ToList();
+            var names = new List<string>();
+            var cells = new List<int>();
+            foreach (var item in items)
+            {
+                string name = Name(item, false);
+                names.Add(name);
+                cells.Add(name.VisibleLength());
+            }
             (int rows, int[] widths) = ListFormat.Grid(cells, Width, across);
 
             var line = new StringBuilder();
@@ -105,40 +128,39 @@ namespace list
 
         void Table(List<ListItem> items)
         {
-            // read owners/permissions of all entries in parallel (the console output stays sequential)
-            if (items.Count > 16 && (permissions || user))
+            // read owners/permissions in parallel (the output stays sequential), for a few files the start of the threads takes longer
+            if (items.Count > 100 && (permissions || user))
                 Parallel.ForEach(items, i => { try { i.Entry.Prefetch(); } catch { } });
 
-            var columns = new List<(string Title, bool Right, string[] Cells)>();
-            void Add(string title, bool right, Func<FilesystemEntryInfo, string> cell) =>
-                columns.Add((title, right, items.Select(i => cell(i.Entry)).ToArray()));
+            var columns = new List<Column>();
+            if (permissions) columns.Add(new Column { Title = "Mode", Cell = Mode });
+            if (size) columns.Add(new Column { Title = "Size", Cell = Size, Right = true });
+            if (user) columns.Add(new Column { Title = "User", Cell = Owner });
+            columns.AddRange(times);
+            if (Encoding) columns.Add(new Column { Title = "Encoding", Cell = e => e.IsFile ? (e.Encoding ?? "").Pastel(ColorTheme.Comment) : "-".Pastel(ColorTheme.DarkText) });
 
-            if (permissions) Add("Mode", false, Mode);
-            if (size) Add("Size", true, Size);
-            if (user) Add("User", false, Owner);
-            foreach (var time in times)
-                Add(time.Title, false, e => e.IsShare ? "-".Pastel(ColorTheme.DarkText) : ListFormat.Time(time.Get(e), timeStyle, now).Pastel("blue"));
-            if (Encoding) Add("Encoding", false, e => e.IsFile ? (e.Encoding ?? "").Pastel(ColorTheme.Comment) : "-".Pastel(ColorTheme.DarkText));
-
-            var widths = columns.Select(c => Math.Max(Header ? c.Title.Length : 0, c.Cells.Max(x => x.VisibleLength()))).ToArray();
+            foreach (var column in columns)
+            {
+                column.Width = Header ? column.Title.Length : 0;
+                column.Cells = new string[items.Count];
+                for (int i = 0; i < items.Count; i++)
+                {
+                    column.Cells[i] = column.Cell(items[i].Entry);
+                    column.Width = Math.Max(column.Width, column.Cells[i].VisibleLength());
+                }
+            }
 
             if (Header)
             {
-                for (int c = 0; c < columns.Count; c++)
-                {
-                    string title = columns[c].Title.Pastel("underline");
-                    Console.Write((columns[c].Right ? title.PadLeftVisible(widths[c]) : title.PadRightVisible(widths[c])) + " ");
-                }
+                foreach (var column in columns)
+                    Write(column, column.Title.Pastel("underline"));
                 Console.WriteLine("Name".Pastel("underline"));
             }
 
             for (int row = 0; row < items.Count; row++)
             {
-                for (int c = 0; c < columns.Count; c++)
-                {
-                    string cell = columns[c].Cells[row];
-                    Console.Write((columns[c].Right ? cell.PadLeftVisible(widths[c]) : cell.PadRightVisible(widths[c])) + " ");
-                }
+                foreach (var column in columns)
+                    Write(column, column.Cells[row]);
                 Console.Write(Name(items[row], true));
                 if (Info)
                     ShowInfo(items[row].Entry);
@@ -147,6 +169,12 @@ namespace list
                     ShowStreams(items[row].Entry);
             }
         }
+
+        static void Write(Column column, string cell) =>
+            Console.Write((column.Right ? cell.PadLeftVisible(column.Width) : cell.PadRightVisible(column.Width)) + " ");
+
+        string Time(FilesystemEntryInfo e, DateTime time) =>
+            e.IsShare ? "-".Pastel(ColorTheme.DarkText) : ListFormat.Time(time, timeStyle, now).Pastel("blue");
 
         // ---- cells ------------------------------------------------------------------------------
 

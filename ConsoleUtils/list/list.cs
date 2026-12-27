@@ -21,7 +21,7 @@ namespace list
 
         static bool showHidden;
         static bool failed;
-        static Regex[] ignored = Array.Empty<Regex>();
+        static Regex[] ignored; // --ignore-glob
         static int maxLevel = int.MaxValue;
 
         static void FlushOutput()
@@ -31,8 +31,7 @@ namespace list
 
         static void Main(string[] args)
         {
-            Console.InputEncoding = Encoding.UTF8;
-            Console.OutputEncoding = Encoding.UTF8;
+            windows.core.ConsoleWindow.UseUtf8();
 
             // buffered output: one write call instead of hundreds of tiny console writes
             stdout = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false), 64 * 1024) { AutoFlush = false };
@@ -150,7 +149,7 @@ namespace list
             maxLevel = Number("level") ?? int.MaxValue;
             if (cmd["ignore-glob"].String != null)
                 ignored = cmd["ignore-glob"].String.Split('|', StringSplitOptions.RemoveEmptyEntries).Select(ListFormat.Wildcard).ToArray();
-            Compare(new List<FilesystemEntryInfo>()); // an unknown sort field is an error, even if there is nothing to sort
+            Order(new List<ListItem>()); // an unknown sort field is an error, even if there is nothing to sort
 
             int? width = Number("width");
             view = new ListView(cmd)
@@ -159,7 +158,7 @@ namespace list
                 Streams = cmd.HasFlag("extended") || cmd.HasFlag("streams") || full,
                 Encoding = cmd.HasFlag("encoding"),
                 Header = cmd.HasFlag("header"),
-                Width = width ?? ConsoleHelper.Width,
+                FixedWidth = width,
             };
             view.Long = cmd.HasFlag("long") || view.Info || view.Streams || view.Encoding || view.Header;
             // like eza: one name per line for the next program in a pipe
@@ -170,7 +169,7 @@ namespace list
                 paths = new[] { "." };
 
             var files = new List<ListItem>();
-            var directories = new List<(string Path, FilesystemEntryInfo Entry)>();
+            var directories = new List<ListItem>();
             bool asFiles = cmd.HasFlag("treat-dirs-as-files");
             int shareLists = 0;
 
@@ -199,7 +198,7 @@ namespace list
                 {
                     var entry = new FilesystemEntryInfo(match);
                     if (entry.IsDirectory && !asFiles && !cmd.HasFlag("tree"))
-                        directories.Add((match, entry));
+                        directories.Add(new ListItem(entry) { Path = match });
                     else
                         files.Add(new ListItem(entry) { Path = match });
                 }
@@ -207,7 +206,7 @@ namespace list
 
             if (files.Count > 0)
             {
-                files = Order(files, f => f.Entry);
+                Order(files);
                 if (cmd.HasFlag("tree") && !asFiles)
                     files = files.SelectMany(f => Tree(f, "", "", 0)).ToList();
                 view.Show(files);
@@ -215,7 +214,8 @@ namespace list
 
             bool first = files.Count == 0 && shareLists == 0;
             bool headings = directories.Count > 1 || !first;
-            foreach (var directory in Order(directories, d => d.Entry))
+            Order(directories);
+            foreach (var directory in directories)
             {
                 ShowDirectory(directory.Path, headings, first, 1);
                 first = false;
@@ -235,10 +235,10 @@ namespace list
                 Heading(path, first);
 
             var entries = Read(path);
-            view.Show(entries.Where(IsWanted).Select(e => new ListItem(e)).ToList());
+            view.Show(entries.Where(IsWanted).ToList());
 
             if (cmd.HasFlag("recurse") && level < maxLevel)
-                foreach (var e in entries.Where(e => e.IsDirectory && e.SymbolicTarget == null))
+                foreach (var e in entries.Select(i => i.Entry).Where(e => e.IsDirectory && e.SymbolicTarget == null))
                     ShowDirectory(System.IO.Path.Combine(path == "." ? @".\" : path, e.Name), true, false, level + 1);
         }
 
@@ -251,42 +251,45 @@ namespace list
             if (!e.IsDirectory || level >= maxLevel || (level > 0 && e.SymbolicTarget != null))
                 yield break;
 
-            var children = Read(e.FullPath).Where(c => IsWanted(c) || c.IsDirectory && cmd.HasFlag("only-files")).ToList();
+            var children = Read(e.FullPath).Where(c => IsWanted(c) || c.Entry.IsDirectory && cmd.HasFlag("only-files")).ToList();
             for (int i = 0; i < children.Count; i++)
             {
                 bool last = i == children.Count - 1;
-                foreach (var child in Tree(new ListItem(children[i]), indent + (last ? "└── " : "├── "), indent + (last ? "    " : "│   "), level + 1))
+                foreach (var child in Tree(children[i], indent + (last ? "└── " : "├── "), indent + (last ? "    " : "│   "), level + 1))
                     yield return child;
             }
         }
 
         /// <summary>The visible content of a directory, sorted.</summary>
-        static List<FilesystemEntryInfo> Read(string path)
+        static List<ListItem> Read(string path)
         {
-            var entries = new List<FilesystemEntryInfo>();
+            var entries = new List<ListItem>();
             try
             {
                 foreach (FileSystemInfo info in new DirectoryInfo(path).EnumerateFileSystemInfos())
                 {
                     if (!showHidden && (info.Name.StartsWith('.') || (info.Attributes & FileAttributes.Hidden) != 0))
                         continue;
-                    if (ignored.Any(i => i.IsMatch(info.Name)))
+                    if (IsIgnored(info.Name))
                         continue;
-                    entries.Add(new FilesystemEntryInfo(info));
+                    entries.Add(new ListItem(new FilesystemEntryInfo(info)));
                 }
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException || ex is IOException)
             {
                 Error(ex is UnauthorizedAccessException ? $"Access denied: \"{path}\"" : $"{path}: {ex.Message}");
             }
-            return Order(entries, e => e);
+            Order(entries);
+            return entries;
         }
 
         // --only-dirs, --only-files, --no-symlinks: what is shown, not where the recursion goes
-        static bool IsWanted(FilesystemEntryInfo e) =>
-            !(cmd.HasFlag("only-dirs") && !e.IsDirectory)
-            && !(cmd.HasFlag("only-files") && e.IsDirectory)
-            && !(cmd.HasFlag("no-symlinks") && e.SymbolicTarget != null);
+        static bool IsWanted(ListItem item) =>
+            !(cmd.HasFlag("only-dirs") && !item.Entry.IsDirectory)
+            && !(cmd.HasFlag("only-files") && item.Entry.IsDirectory)
+            && !(cmd.HasFlag("no-symlinks") && item.Entry.SymbolicTarget != null);
+
+        static bool IsIgnored(string name) => ignored != null && ignored.Any(i => i.IsMatch(name));
 
         static void Error(string message)
         {
@@ -330,7 +333,7 @@ namespace list
                 }
                 found = next;
             }
-            return found.Where(f => !ignored.Any(i => i.IsMatch(System.IO.Path.GetFileName(f)))).ToList();
+            return found.Where(f => !IsIgnored(System.IO.Path.GetFileName(f))).ToList();
         }
 
         static bool IsHidden(FileSystemInfo info) => info.Name.StartsWith('.') || (info.Attributes & FileAttributes.Hidden) != 0;
@@ -362,43 +365,57 @@ namespace list
 
         // ---- order ------------------------------------------------------------------------------
 
-        static List<T> Order<T>(List<T> items, Func<T, FilesystemEntryInfo> entry)
+        static void Order(List<ListItem> items)
         {
-            var byEntry = new Dictionary<FilesystemEntryInfo, T>();
-            foreach (T item in items)
-                byEntry[entry(item)] = item;
-
-            IEnumerable<FilesystemEntryInfo> sorted = Compare(items.Select(entry));
-            if (cmd.HasFlag("reverse"))
-                sorted = sorted.Reverse();
-            if (cmd.HasFlag("group-directories-first") || cmd.HasFlag("full"))
-                sorted = sorted.OrderBy(e => e.IsDirectory ? 0 : 1);
-            else if (cmd.HasFlag("group-directories-last"))
-                sorted = sorted.OrderBy(e => e.IsDirectory ? 1 : 0);
-            return sorted.Select(e => byEntry[e]).ToList();
-        }
-
-        static IEnumerable<FilesystemEntryInfo> Compare(IEnumerable<FilesystemEntryInfo> entries)
-        {
-            var names = entries.OrderBy(e => e.Name, new NaturalComparer());
             string field = cmd["sort"].String;
+            NaturalComparer names;
             switch (field)
             {
-                case "name": return names;
-                case "Name": return entries.OrderBy(e => e.Name, new NaturalComparer(ignoreCase: false));
-                case ".name": return entries.OrderBy(e => e.Name, new NaturalComparer(ignoreDot: true));
-                case ".Name": return entries.OrderBy(e => e.Name, new NaturalComparer(ignoreCase: false, ignoreDot: true));
-                case "size": case "filesize": return names.OrderBy(e => e.Length);
-                case "ext": case "extension": return names.OrderBy(e => e.Extension ?? "", StringComparer.OrdinalIgnoreCase);
-                case "Ext": case "Extension": return names.OrderBy(e => e.Extension ?? "", StringComparer.Ordinal);
-                case "type": return names.OrderBy(e => e.FileType);
-                case "date": case "time": case "mod": case "modified": case "new": case "newest": return names.OrderBy(e => e.LastWriteTime);
-                case "age": case "old": case "oldest": return names.OrderByDescending(e => e.LastWriteTime);
-                case "acc": case "accessed": return names.OrderBy(e => e.LastAccessTime);
-                case "cr": case "created": return names.OrderBy(e => e.CreationTime);
-                case "none": return entries;
+                case "Name": names = new NaturalComparer(ignoreCase: false); break;
+                case ".name": names = new NaturalComparer(ignoreDot: true); break;
+                case ".Name": names = new NaturalComparer(ignoreCase: false, ignoreDot: true); break;
+                default: names = new NaturalComparer(); break;
             }
-            throw new ArgumentException($"Unknown sort field \"{field}\". Use one of: name, Name, .name, .Name, size, extension, modified, age, accessed, created, type, none");
+
+            Func<FilesystemEntryInfo, long> number = null;
+            StringComparer extensions = null;
+            switch (field)
+            {
+                case "name": case "Name": case ".name": case ".Name": case "none": break;
+                case "size": case "filesize": number = e => e.Length; break;
+                case "ext": case "extension": extensions = StringComparer.OrdinalIgnoreCase; break;
+                case "Ext": case "Extension": extensions = StringComparer.Ordinal; break;
+                case "type": number = e => (long)e.FileType; break;
+                case "date": case "time": case "mod": case "modified": case "new": case "newest": number = e => e.LastWriteTime.Ticks; break;
+                case "age": case "old": case "oldest": number = e => -e.LastWriteTime.Ticks; break;
+                case "acc": case "accessed": number = e => e.LastAccessTime.Ticks; break;
+                case "cr": case "created": number = e => e.CreationTime.Ticks; break;
+                default:
+                    throw new ArgumentException($"Unknown sort field \"{field}\". Use one of: name, Name, .name, .Name, size, extension, modified, age, accessed, created, type, none");
+            }
+
+            for (int i = 0; i < items.Count; i++)
+            {
+                items[i].Index = i;
+                if (number != null)
+                    items[i].Key = number(items[i].Entry);
+            }
+
+            int reverse = cmd.HasFlag("reverse") ? -1 : 1;
+            int directories = cmd.HasFlag("group-directories-first") || cmd.HasFlag("full") ? -1 : cmd.HasFlag("group-directories-last") ? 1 : 0;
+            items.Sort((a, b) =>
+            {
+                if (directories != 0 && a.Entry.IsDirectory != b.Entry.IsDirectory)
+                    return a.Entry.IsDirectory ? directories : -directories;
+                int c = a.Key.CompareTo(b.Key);
+                if (c == 0 && extensions != null)
+                    c = extensions.Compare(a.Entry.Extension ?? "", b.Entry.Extension ?? "");
+                if (c == 0 && field != "none")
+                    c = names.Compare(a.Entry.Name, b.Entry.Name);
+                if (c == 0)
+                    c = a.Index.CompareTo(b.Index);
+                return c * reverse;
+            });
         }
 
         // ---- help -------------------------------------------------------------------------------

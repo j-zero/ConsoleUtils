@@ -34,11 +34,31 @@ public class WindowsToolTests : ToolRunner
     [InlineData("hekate", "read", "consoleutils-test-missing")]
     [InlineData("kb", "save", "abc", "file")]
     [InlineData("list", "-s")]
+    [InlineData("list", "--sort=color")]
+    [InlineData("list", "--time-style", "x")]
     public void WrongUseIsAnError(string tool, params string[] args)
     {
         var result = Run(tool, args);
         Assert.Equal(1, result.ExitCode);
         Assert.DoesNotContain("   at ", result.Error);
+    }
+
+    [Fact]
+    public void ListLikeEza()
+    {
+        foreach (string name in new[] { "datei10.txt", "datei2.txt", ".versteckt", "B.cs" })
+            Write(name, "x");
+        Directory.CreateDirectory(Path.Combine(directory, "ordner", "tief"));
+        Write(Path.Combine("ordner", "i.txt"), "x");
+
+        Assert.Equal("B.cs\ndatei2.txt\ndatei10.txt\nordner\n", RunIn(directory, "list").Output);
+        Assert.Equal("ordner\nB.cs\ndatei2.txt\ndatei10.txt\n", RunIn(directory, "list", "--group-directories-first").Output);
+        Assert.Equal("datei10.txt\ndatei2.txt\n\nordner:\ntief\ni.txt\n", RunIn(directory, "list", "-r", "datei*", "ordner").Output);
+        Assert.Equal(".\n├── B.cs\n├── datei2.txt\n├── datei10.txt\n└── ordner\n    ├── i.txt\n    └── tief\n", RunIn(directory, "list", "-T").Output);
+        Assert.Contains("\n.\\ordner\\tief:\n", RunIn(directory, "list", "-R").Output + "\n");
+        Assert.Equal("ordner\n", RunIn(directory, "list", "-D").Output);
+        Assert.Contains(".versteckt", RunIn(directory, "list", "-a").Output);
+        Assert.StartsWith("Mode    Size User", RunIn(directory, "list", "-l", "-h").Output);
     }
 
     [Fact]

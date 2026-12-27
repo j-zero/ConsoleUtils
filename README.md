@@ -80,6 +80,11 @@ A release is made from `main` with a tag. The GitHub workflow builds, tests and 
 | [`tulpn`](TOOLS.md#tulpn) | list listening TCP ports and their processes |
 | [`unpack`](TOOLS.md#unpack) | list and extract archives |
 
+### Colors
+
+The tools use the 16 colors of the terminal, so they look like the color theme of your console. Files and pipes get no colors.
+`NO_COLOR=1` switches colors off, `FORCE_COLOR=1` switches them on for pipes, too.
+
 ## License
 
 [MIT](LICENSE). Some parts are by others and have their own licenses, among them `7z.dll` (GNU LGPL).

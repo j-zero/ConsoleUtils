@@ -88,7 +88,7 @@ namespace lognote
             File.AppendAllText(finalFileName, $"{dateTime}\n{msg}\n"); // todo error handling
 
             if (debug)
-                Console.WriteLine($"DEBUG: {finalFileName.Pastel(ColorTheme.OffsetColorHighlight)}:\n{dateTime.Pastel(ColorTheme.OffsetColor)}\n{msg.Pastel("#ffffff")}");
+                Console.WriteLine($"DEBUG: {finalFileName.Pastel(ColorTheme.OffsetColorHighlight)}:\n{dateTime.Pastel(ColorTheme.OffsetColor)}\n{msg.Pastel("default")}");
 
 
 

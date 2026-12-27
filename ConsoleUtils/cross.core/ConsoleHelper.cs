@@ -102,15 +102,21 @@ public class ConsoleHelper
         Write(input + Environment.NewLine);
     }
 
+    // stderr can be a file although stdout is the console
+    private static void WriteToError(string text)
+    {
+        Console.Error.Write(Console.IsErrorRedirected ? text.Plain() : text);
+    }
+
     public static void WriteError(string message)
     {
-            Console.Error.Write($"{message.Pastel(ColorTheme.Error1)}\n");
+            WriteToError($"{message.Pastel(ColorTheme.Error1)}\n");
     }
 
     /// <summary>Writes the message of an exception. The stack trace is only shown if CONSOLEUTILS_DEBUG=1.</summary>
     public static void WriteError(Exception ex)
     {
-        Console.Error.Write($"{ex.Message.Pastel(Color.OrangeRed)}\n");
+        WriteToError($"{ex.Message.Pastel(ColorTheme.Error1)}\n");
         if (Environment.GetEnvironmentVariable("CONSOLEUTILS_DEBUG") == "1")
             Console.Error.Write($"{ex.StackTrace}\n");
     }
@@ -119,14 +125,14 @@ public class ConsoleHelper
     {
         string doggo = "            \\\n             \\\n            /^-----^\\\n            V  o o  V\n             |  Y  |\n              \\ Q /\n              / - \\\n              |    \\\n              |     \\     )\n              || (___\\====";
         string msg = message.Length < 12 ? message.PadLeft(11) : message;
-        Console.Error.Write($"\n   {msg.Pastel(Color.OrangeRed)}\n{doggo.Pastel(Color.White)}\n\n");
+        WriteToError($"\n   {msg.Pastel(ColorTheme.Error1)}\n{doggo.Pastel(ColorTheme.Text)}\n\n");
     }
 
     public static void WriteErrorTRex(string message)
     {
         string doggo = "                      \n           ████████   \n          ███▄███████ \n          ███████████ \n          ███████████ \n          ██████      \n          █████████   \n█       ███████       \n██    ████████████    \n███  ██████████  █    \n███████████████       \n███████████████       \n █████████████        \n  ███████████         \n    ████████          \n     ███  ██          \n     ██    █          \n     █     █          \n     ██    ██         \n                     ";
         string msg = message.Length < 12 ? message.PadLeft(11) : message;
-        Console.Error.Write($"\n   {msg.Pastel(Color.OrangeRed)}\n{doggo.Pastel(Color.White)}\n\n");
+        WriteToError($"\n   {msg.Pastel(ColorTheme.Error1)}\n{doggo.Pastel(ColorTheme.Text)}\n\n");
     }
 
     // ---- console environment ----------------------------------------------------------------
@@ -642,7 +648,7 @@ public class ConsoleHelper
                     if ((highlightOffset != -1 && highlightLength != -1))
                     {
                         if ((relativePos < highlightOffset) || (relativePos >= (highlightOffset + highlightLength)))
-                            color = "#666666";
+                            color = "bright-black";
                     }
 
                     hexPart += newHexPart.Pastel(color);

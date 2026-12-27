@@ -22,8 +22,8 @@ namespace bits
         //static long int_value = 0;
 
         static bool isBits = false;
-        static string color1 = "#2dc653";
-        static string color2 = "#208b3a";
+        static string color1 = "bright-green";
+        static string color2 = "green";
         static int padRight = 16;
 
         enum DataTypes
@@ -577,11 +577,11 @@ namespace bits
         static void ShowVersion()
         {
             string version_string = ("v" + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString() + " ").PadLeft(0).Pastel(color2);
-            Console.WriteLine(@"▄▄▄▄   ▀ ▄▄▄▄▄▄ ▄▄   ".Pastel("#2dc653"));
-            Console.WriteLine(@"▐█ ▀█  ██  ██  ▐█ ▀  ".Pastel("#25a244"));
-            Console.WriteLine(@"▐█▀▀█▄ ▐█  ▐█  ▄▀▀▀█▄".Pastel("#208b3a"));
-            Console.WriteLine(@"██▄ ▐█ ▐█▌ ▐█▌ ▐█▄ ▐█".Pastel("#1a7431"));
-            Console.WriteLine(@"·▀▀▀▀  ▀▀▀ ▀▀▀  ▀▀▀▀ ".Pastel("#155d27")+(version_string + @"").Pastel("#1a7431"));
+            Console.WriteLine(@"▄▄▄▄   ▀ ▄▄▄▄▄▄ ▄▄   ".Pastel("bright-green"));
+            Console.WriteLine(@"▐█ ▀█  ██  ██  ▐█ ▀  ".Pastel("bright-green"));
+            Console.WriteLine(@"▐█▀▀█▄ ▐█  ▐█  ▄▀▀▀█▄".Pastel("green"));
+            Console.WriteLine(@"██▄ ▐█ ▐█▌ ▐█▌ ▐█▄ ▐█".Pastel("green"));
+            Console.WriteLine(@"·▀▀▀▀  ▀▀▀ ▀▀▀  ▀▀▀▀ ".Pastel("green")+(version_string + @"").Pastel("green"));
 
             Console.WriteLine($"{"bits".Pastel(color1)} is part of " + ConsoleHelper.GetVersionString(color2, color2));
         }

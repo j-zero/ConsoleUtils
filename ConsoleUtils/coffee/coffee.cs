@@ -29,8 +29,8 @@ namespace coffee
         [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
         static extern EXECUTION_STATE SetThreadExecutionState(EXECUTION_STATE esFlags);
 
-        static string color1 = "#e7bc91";
-        static string color2 = "#bc8a5f";
+        static string color1 = "bright-yellow";
+        static string color2 = "bright-yellow";
         static CmdParser cmd;
 
 
@@ -166,17 +166,17 @@ namespace coffee
         {
             string version_string = ("v" + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString() + "").PadLeft(0);
             /*
-            Console.WriteLine(@"          __  __         ".Pastel("#d6ab7d"));
-            Console.WriteLine(@"  __ ___ / _|/ _|___ ___ ".Pastel("#b3895d"));
-            Console.WriteLine(@" / _/ _ \  _|  _/ -_) -_)".Pastel("#9b744a"));
-            Console.WriteLine(@" \__\___/_| |_| \___\___| ".Pastel("#81583a"));
+            Console.WriteLine(@"          __  __         ".Pastel("bright-yellow"));
+            Console.WriteLine(@"  __ ___ / _|/ _|___ ___ ".Pastel("bright-yellow"));
+            Console.WriteLine(@" / _/ _ \  _|  _/ -_) -_)".Pastel("yellow"));
+            Console.WriteLine(@" \__\___/_| |_| \___\___| ".Pastel("yellow"));
             */
-            Console.WriteLine(@"▄█▄    ████▄ ▄████  ▄████  ▄███▄   ▄███▄   ".Pastel("#e7bc91"));
-            Console.WriteLine(@"█▀ ▀▄  █   █ █▀   ▀ █▀   ▀ █▀   ▀  █▀   ▀  ".Pastel("#d4a276"));
-            Console.WriteLine(@"█   ▀  █   █ █▀▀    █▀▀    ██▄▄    ██▄▄    ".Pastel("#bc8a5f"));
-            Console.WriteLine(@"█▄  ▄▀ ▀████ █      █      █▄   ▄▀ █▄   ▄▀ ".Pastel("#a47148"));
-            Console.WriteLine(@"▀███▀         █      █     ▀███▀   ▀███▀   ".Pastel("#8b5e34"));
-            Console.WriteLine((@"               ▀      ▀ " + version_string.Pastel("#8b5e34")).Pastel("#6f4518"));
+            Console.WriteLine(@"▄█▄    ████▄ ▄████  ▄████  ▄███▄   ▄███▄   ".Pastel("bright-yellow"));
+            Console.WriteLine(@"█▀ ▀▄  █   █ █▀   ▀ █▀   ▀ █▀   ▀  █▀   ▀  ".Pastel("bright-yellow"));
+            Console.WriteLine(@"█   ▀  █   █ █▀▀    █▀▀    ██▄▄    ██▄▄    ".Pastel("bright-yellow"));
+            Console.WriteLine(@"█▄  ▄▀ ▀████ █      █      █▄   ▄▀ █▄   ▄▀ ".Pastel("yellow"));
+            Console.WriteLine(@"▀███▀         █      █     ▀███▀   ▀███▀   ".Pastel("yellow"));
+            Console.WriteLine((@"               ▀      ▀ " + version_string.Pastel("yellow")).Pastel("yellow"));
 
             Console.WriteLine($"{"coffee".Pastel(color1)} is part of " + ConsoleHelper.GetVersionString(color2, color2));
         }

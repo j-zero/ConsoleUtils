@@ -1,51 +1,52 @@
 ﻿using System.Collections.Generic;
+/// <summary>
+/// The colors of all tools. Only names of terminal colors (see Pastel), so that everything fits the color theme of the console.
+/// "default" is the text color of the terminal, "bright-black" is the grey for secondary information.
+/// </summary>
 public class ColorTheme
 {
-    public static string Directory = "#569CD6";
-    public static string Share = "#D69D85";
-    //private string _colorExecutable = "";
-    public static string File = "#DDDDDD";
-    public static string Symlink = "#00CED1";
-    public static string UnknownFileType = "#aaaaaa";
-    public static string Error1 = "#e01e37"; // "#ff4500"
-    public static string Error2 = "#a54242";
-    public static string Warning1 = "#fbb539"; // "#ff4500"
-    public static string Warning2 = "#f48c06";
-    public static string Null1 = "#8abeb7";
-    public static string Null2 = "#5e8d87";
-    public static string SpecialChar1 = "#b5db68";
-    public static string SpecialChar2 = "#8c9440";
-    public static string Red1 = "#cc6666";
-    public static string Red2 = "#a54242";
-    public static string Comment { get { return "666666"; } }
-    //public static string Default1 { get { return "81a2be"; } }
-    //public static string Default2 { get { return "5f819d"; } }
-    public static string Default1 { get { return "64b5f6"; } }
-    public static string Default2 { get { return "1976d2"; } }
-    public static string DarkColor { get { return "2966a3"; } }
-    public static string HighLight2 { get { return "dea740"; } }
-    public static string HighLight1 { get { return "f0c674"; } }
-    public static string OffsetColor {  get { return "808080";} }
-    public static string OffsetColor2 { get { return "A0A0A0"; } }
-    public static string OffsetColorHighlight { get { return "f5eea9"; } }
-    public static string OffsetColorHighlight2 { get { return "B2BC7D"; } }
+    public static string Directory = "bold blue";
+    public static string Share = "yellow";
+    public static string File = "default";
+    public static string Symlink = "cyan";
+    public static string UnknownFileType = "default";
+    public static string Error1 = "bright-red";
+    public static string Error2 = "red";
+    public static string Warning1 = "bright-yellow";
+    public static string Warning2 = "yellow";
+    public static string Null1 = "bright-black";
+    public static string Null2 = "bright-black";
+    public static string SpecialChar1 = "bright-green";
+    public static string SpecialChar2 = "green";
+    public static string Red1 = "bright-red";
+    public static string Red2 = "red";
+    public static string Comment { get { return "bright-black"; } }
+    public static string Default1 { get { return "bright-cyan"; } }
+    public static string Default2 { get { return "cyan"; } }
+    public static string DarkColor { get { return "blue"; } }
+    public static string HighLight2 { get { return "yellow"; } }
+    public static string HighLight1 { get { return "bright-yellow"; } }
+    public static string OffsetColor {  get { return "bright-black";} }
+    public static string OffsetColor2 { get { return "default"; } }
+    public static string OffsetColorHighlight { get { return "bright-magenta"; } }
+    public static string OffsetColorHighlight2 { get { return "magenta"; } }
     
-    public static string Text { get { return "dddddd"; } }
-    public static string DarkText { get { return "707070"; } }
+    public static string Text { get { return "default"; } }
+    public static string DarkText { get { return "bright-black"; } }
 
     private static readonly Dictionary<FileTypes, string> FileTypeColors = new Dictionary<FileTypes, string>()
     {
-        {FileTypes.Image, "#DDA0DD" },
-        {FileTypes.Video, "#EE82EE" },
-        {FileTypes.Executable, "#32CD32" },
-        {FileTypes.Script, "#32CD32" },
-        {FileTypes.Sourcecode, "#add8e6" },
-        {FileTypes.Document, "#8EDCFE" },
-        {FileTypes.Music, "#ffc0cb" },
-        {FileTypes.Archive, "#ff6347" },
-        {FileTypes.Cryptography,"#ff69b4" },
-        {FileTypes.Immediate, "#8fbc8f" },
-        {FileTypes.Temp, "#778899" },
+        {FileTypes.Image, "magenta" },
+        {FileTypes.Video, "bold magenta" },
+        {FileTypes.Executable, "bold green" },
+        {FileTypes.Script, "bold green" },
+        {FileTypes.Sourcecode, "bold yellow" },
+        {FileTypes.Document, "green" },
+        {FileTypes.Music, "cyan" },
+        {FileTypes.Archive, "red" },
+        {FileTypes.Cryptography,"bright-green" },
+        {FileTypes.Immediate, "yellow" },
+        {FileTypes.Temp, "bright-black" },
         {FileTypes.OtherKnown, File },
         {FileTypes.Unknown, UnknownFileType }
 
@@ -76,10 +77,10 @@ public class ColorTheme
             color = isOdd ? SpecialChar1 : SpecialChar2;
         else if (b < 32)
             color = isOdd ? OffsetColorHighlight : OffsetColorHighlight2;
-        else if (b > 127 && b <= 254)                   // US-ASCII
-            color = isOdd ? OffsetColor : OffsetColor2;
-        else if (b == 0xff)                   // US-ASCII
+        else if (b > 127 && b <= 254)                   // not ASCII
             color = isOdd ? Warning1 : Warning2;
+        else if (b == 0xff)
+            color = isOdd ? Red1 : Red2;
         else if (b > 255)
             color = isOdd ? Red1 : Red2;
         else

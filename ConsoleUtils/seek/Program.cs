@@ -11,8 +11,8 @@ namespace seek
     internal class Program
     {
         static bool debug = false;
-        static string color1 = "#fff75e";
-        static string color2 = "#ffe246";
+        static string color1 = "bright-yellow";
+        static string color2 = "yellow";
         static CmdParser cmd;
 
         static void Main(string[] args)
@@ -128,13 +128,13 @@ namespace seek
 
         static void ShowVersion()
         {
-            string version_string = ("v" + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString() + " ").PadLeft(28).Pastel("#ffd53e");
-            Console.WriteLine(@"   ▄▄▄▄▄   ▄███▄   ▄███▄   █  █▀ ".Pastel("#fff75e"));
-            Console.WriteLine(@"  █     ▀▄ █▀   ▀  █▀   ▀  █▄█   ".Pastel("#fff056"));
-            Console.WriteLine(@"▄  ▀▀▀▀▄   ██▄▄    ██▄▄    █▀▄   ".Pastel("#ffe94e"));
-            Console.WriteLine(@" ▀▄▄▄▄▀    █▄   ▄▀ █▄   ▄▀ █  █  ".Pastel("#ffe246"));
-            Console.WriteLine(@"           ▀███▀   ▀███▀     █   ".Pastel("#ffda3d"));
-            Console.WriteLine(version_string +            @"▀    ".Pastel("#ffd53e"));
+            string version_string = ("v" + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString() + " ").PadLeft(28).Pastel("yellow");
+            Console.WriteLine(@"   ▄▄▄▄▄   ▄███▄   ▄███▄   █  █▀ ".Pastel("bright-yellow"));
+            Console.WriteLine(@"  █     ▀▄ █▀   ▀  █▀   ▀  █▄█   ".Pastel("bright-yellow"));
+            Console.WriteLine(@"▄  ▀▀▀▀▄   ██▄▄    ██▄▄    █▀▄   ".Pastel("bright-yellow"));
+            Console.WriteLine(@" ▀▄▄▄▄▀    █▄   ▄▀ █▄   ▄▀ █  █  ".Pastel("yellow"));
+            Console.WriteLine(@"           ▀███▀   ▀███▀     █   ".Pastel("yellow"));
+            Console.WriteLine(version_string +            @"▀    ".Pastel("yellow"));
             Console.WriteLine("seek is part of " + ConsoleHelper.GetVersionString());
         }
     }

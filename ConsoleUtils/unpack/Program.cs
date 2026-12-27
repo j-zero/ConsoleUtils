@@ -11,8 +11,8 @@ namespace unpack
     internal class Program
     {
         static CmdParser cmd;
-        static string color1 = "ac46a1";
-        static string color2 = "6d23b6";
+        static string color1 = "bright-magenta";
+        static string color2 = "magenta";
 
         static ArchiveFile file;
         static int currentIndex = -1;
@@ -184,13 +184,13 @@ namespace unpack
         {
             string version_string = ("v" + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString() + " ").PadLeft(20);
 
-            Console.WriteLine(@"  ▄      ▄   █ ▄▄  ██   ▄█▄    █  █▀ ".Pastel("#6411ad"));
-            Console.WriteLine(@"   █      █  █   █ █ █  █▀ ▀▄  █▄█   ".Pastel("#6d23b6"));
-            Console.WriteLine(@"█   █ ██   █ █▀▀▀  █▄▄█ █   ▀  █▀▄   ".Pastel("#822faf"));
-            Console.WriteLine(@"█   █ █ █  █ █     █  █ █▄  ▄▀ █  █  ".Pastel("#973aa8"));
-            Console.WriteLine(@"█▄ ▄█ █  █ █  █       █ ▀███▀    █   ".Pastel("#ac46a1"));
-            Console.WriteLine(@" ▀▀▀  █   ██   ▀     █          ▀    ".Pastel("#c05299"));
-            Console.WriteLine((version_string +    @"▀                ").Pastel("#d55d92"));
+            Console.WriteLine(@"  ▄      ▄   █ ▄▄  ██   ▄█▄    █  █▀ ".Pastel("magenta"));
+            Console.WriteLine(@"   █      █  █   █ █ █  █▀ ▀▄  █▄█   ".Pastel("magenta"));
+            Console.WriteLine(@"█   █ ██   █ █▀▀▀  █▄▄█ █   ▀  █▀▄   ".Pastel("magenta"));
+            Console.WriteLine(@"█   █ █ █  █ █     █  █ █▄  ▄▀ █  █  ".Pastel("magenta"));
+            Console.WriteLine(@"█▄ ▄█ █  █ █  █       █ ▀███▀    █   ".Pastel("bright-magenta"));
+            Console.WriteLine(@" ▀▀▀  █   ██   ▀     █          ▀    ".Pastel("bright-magenta"));
+            Console.WriteLine((version_string +    @"▀                ").Pastel("bright-magenta"));
             Console.WriteLine($"{"unpack".Pastel(color1)} is part of " + ConsoleHelper.GetVersionString(color2, color2));
         }
         static void Exit(int exitCode) 

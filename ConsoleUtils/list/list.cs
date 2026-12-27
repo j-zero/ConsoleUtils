@@ -1,814 +1,427 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Threading.Tasks;
 using System.Text;
 using System.Text.RegularExpressions;
 using Pastel;
 
 namespace list
 {
+    /// <summary>Lists files. Options and output are those of eza (https://eza.rocks), plus some for Windows.</summary>
     internal class list
     {
-        static Encoding encoding = Encoding.UTF8;
-        public enum OrderBy
-        {
-            name, Name, dotname, Dotname, size, extension, modified, accessed, created, type, none
-        }
-        
         static CmdParser cmd;
-        //static string path = null;
 
-        static string color1 = "#ff5d8f";
-        static string color2 = "#ffa6c1";
-
-        static bool ShowInfo = false;
-        static bool ShowHidden = false;
-        static bool ShowEncoding = false;
-        static bool ShowHeader = false;
-        static bool ShowStreams = false;
-
-        static bool ShowLongOwner = false;
+        static readonly string color1 = "bright-magenta";
+        static readonly string color2 = "magenta";
 
         static StreamWriter stdout;
+        static ListView view;
+
+        static bool showHidden;
+        static bool failed;
+        static Regex[] ignored = Array.Empty<Regex>();
+        static int maxLevel = int.MaxValue;
 
         static void FlushOutput()
         {
             try { stdout?.Flush(); } catch { }
         }
 
-
         static void Main(string[] args)
         {
-            Console.InputEncoding = encoding;
-            Console.OutputEncoding = encoding;
+            Console.InputEncoding = Encoding.UTF8;
+            Console.OutputEncoding = Encoding.UTF8;
 
             // buffered output: one write call instead of hundreds of tiny console writes
             stdout = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false), 64 * 1024) { AutoFlush = false };
             Console.SetOut(stdout);
             AppDomain.CurrentDomain.ProcessExit += (sender, e) => FlushOutput();
 
-            if (System.Diagnostics.Debugger.IsAttached)
-            {
-                Console.WriteLine($"Current Directory: {Environment.CurrentDirectory}");
-                Console.WriteLine($"Command Line: {Environment.CommandLine}");
-            }
-
-            cmd = new CmdParser()
+            // "C:\some dir\" arrives with a quote at the end, because \" is an escaped quote
+            cmd = new CmdParser(args.Select(a => a.EndsWith('"') ? a.TrimEnd('"') + "\\" : a).ToArray())
             {
                 {"help", "", CmdCommandTypes.FLAG, "show list of command-line options" },
-                {"long","l", CmdCommandTypes.FLAG, "display extended file metadata as a table" },
-                {"all","a", CmdCommandTypes.FLAG, "show hidden files" },
-                {"header","h", CmdCommandTypes.FLAG, "show header" },
-                {"encoding","", CmdCommandTypes.FLAG, "show encoding type" },
+
                 {"oneline","1", CmdCommandTypes.FLAG, "display one entry per line" },
-                {"reverse","r", CmdCommandTypes.FLAG, "reverses the sort order" },
+                {"long","l", CmdCommandTypes.FLAG, "display extended file metadata as a table" },
+                {"grid","G", CmdCommandTypes.FLAG, "display entries as a grid (default)" },
+                {"across","x", CmdCommandTypes.FLAG, "sort the grid across, rather than downwards" },
+                {"recurse","R", CmdCommandTypes.FLAG, "recurse into directories" },
+                {"tree","T", CmdCommandTypes.FLAG, "recurse into directories as a tree" },
+                {"level","L", CmdCommandTypes.PARAMETER, String(null), "limit the depth of recursion" },
+                {"width","w", CmdCommandTypes.PARAMETER, String(null), "set the width of the screen in columns" },
 
-                {"info","i", CmdCommandTypes.FLAG, "show magic file description"},
-                {"streams","R", CmdCommandTypes.FLAG, "show NTFS alternate file streams"},
-                {"bytes","B", CmdCommandTypes.FLAG, "show size in bytes"},
+                {"classify","F", CmdCommandTypes.FLAG, "show the type behind the name (/ directory, * program, @ link)" },
+                {"absolute","", CmdCommandTypes.FLAG, "show the absolute path" },
+                {"color","", CmdCommandTypes.PARAMETER, String("auto"), "when to use colors (always, auto, never)" },
+                {"icons","", CmdCommandTypes.FLAG, "show icons, needs a Nerd Font" },
+                {"hyperlink","", CmdCommandTypes.FLAG, "show the entries as links" },
+                {"no-quotes","", CmdCommandTypes.FLAG, "do not quote names with spaces" },
 
-                {"full","F", CmdCommandTypes.FLAG, "show all available files and informations"},
+                {"all","a", CmdCommandTypes.FLAG, "show hidden files and names that start with a dot" },
+                {"treat-dirs-as-files","d", CmdCommandTypes.FLAG, "list directories themselves, not their content" },
+                {"only-dirs","D", CmdCommandTypes.FLAG, "list only directories" },
+                {"only-files","f", CmdCommandTypes.FLAG, "list only files" },
+                {"no-symlinks","", CmdCommandTypes.FLAG, "do not show symbolic links" },
+                {"ignore-glob","I", CmdCommandTypes.PARAMETER, String(null), "patterns of names to ignore, separated by |" },
 
-                {"group-directories-first", "d", CmdCommandTypes.FLAG, "list directories before other files" },
-                {"only-dirs", "D", CmdCommandTypes.FLAG, "list only directories" },
+                {"sort","s", CmdCommandTypes.PARAMETER, String("name"), "sort field (name, Name, .name, .Name, size, extension, modified, age, accessed, created, type, none)" },
+                {"reverse","r", CmdCommandTypes.FLAG, "reverse the sort order" },
+                {"group-directories-first","", CmdCommandTypes.FLAG, "list directories before other files" },
+                {"group-directories-last","", CmdCommandTypes.FLAG, "list directories after other files" },
 
-                { "sort", "s", CmdCommandTypes.PARAMETER, new CmdParameters() {
-                    { CmdParameterTypes.STRING, "Name" }
-                }, "sort field (name, Name, .name, .Name, size, extension, modified, accessed, created, type)" },
+                {"header","h", CmdCommandTypes.FLAG, "add a header line" },
+                {"binary","b", CmdCommandTypes.FLAG, "sizes with binary prefixes (1 Ki = 1024 bytes)" },
+                {"bytes","B", CmdCommandTypes.FLAG, "sizes in bytes" },
+                {"time","t", CmdCommandTypes.PARAMETER, String(null), "which time to show (modified, accessed, created)" },
+                {"modified","m", CmdCommandTypes.FLAG, "show the time of the last change (default)" },
+                {"accessed","u", CmdCommandTypes.FLAG, "show the time of the last access" },
+                {"created","U", CmdCommandTypes.FLAG, "show the time of creation" },
+                {"time-style","", CmdCommandTypes.PARAMETER, String("default"), "how to show times (default, iso, long-iso, full-iso, relative, \"+%Y-%m-%d\")" },
+                {"no-permissions","", CmdCommandTypes.FLAG, "leave out the attributes" },
+                {"no-filesize","", CmdCommandTypes.FLAG, "leave out the size" },
+                {"no-user","", CmdCommandTypes.FLAG, "leave out the owner" },
+                {"no-time","", CmdCommandTypes.FLAG, "leave out the time" },
+                {"extended","@", CmdCommandTypes.FLAG, "show NTFS alternate data streams" },
 
-                { "path", "p", CmdCommandTypes.MULTIPE_PARAMETER, new CmdParameters() {
-                    { CmdParameterTypes.STRING, null }
-                }, "Path" }
+                {"streams","", CmdCommandTypes.FLAG, "same as --extended" },
+                {"encoding","", CmdCommandTypes.FLAG, "show the text encoding" },
+                {"info","i", CmdCommandTypes.FLAG, "show file type, times, .NET version and digital signature" },
+                {"full","", CmdCommandTypes.FLAG, "show everything there is" },
+
+                {"path", "p", CmdCommandTypes.MULTIPE_PARAMETER, String(null), "files, directories, patterns or \\\\server" }
             };
-
             cmd.DefaultParameter = "path";
-            
+
             try
             {
                 cmd.Parse();
-            }
-            catch (Exception ex)
-            {
-                Die(ex.Message, 1);
-            }
-
-            if (cmd.HasFlag("help"))
-                ShowHelp();
-
-
-
-            ShowInfo = cmd.HasFlag("info") || cmd.HasFlag("full");
-            ShowHidden = cmd.HasFlag("all") || cmd.HasFlag("full");
-
-            ShowEncoding = cmd.HasFlag("encoding");
-            ShowHeader = cmd.HasFlag("header");
-            ShowStreams = cmd.HasFlag("streams") || cmd.HasFlag("full");
-
-            string[] paths = null;
-            //string path = null;
-            //if (cmd["path"].Strings.Length > 0 && cmd["path"].Strings[0] != null)
-            if (cmd["path"].Strings.Length > 0 && cmd["path"].Strings[0] != null)
-                paths = cmd["path"].Strings;
-                //path = cmd["path"].Strings[0];
-
-            if (paths == null)
-                paths = new string[] { Environment.CurrentDirectory };
-
-            // analyse paths  to files & dirs
-
-
-            try
-            {
-
-                List<FilesystemEntryInfo> found = new List<FilesystemEntryInfo>();
-
-                foreach (string path in paths)
-                    found.AddRange(FileAndDirectoryFilter.GetFilesFromFilter(path));
-
-                if (found.Count == 0)
+                if (cmd.HasFlag("help"))
                 {
-                    foreach (string path in paths)
-                        if (!Directory.Exists(path))
-                        {
-                                ConsoleHelper.WriteError($"No files found for \"{path}\"");
-                            Environment.ExitCode = 1;
-                        }
-                }
-                else if (found.Count == 1 && found[0].Error)
-                {
-                    ConsoleHelper.WriteError($"Access denied: \"{found[0].FullPath}\"");
+                    ShowHelp();
                     return;
                 }
-                else
-                {
-                    var list = ShowHidden ? found : found.Where(e => !e.HasHiddenAttribute).ToList();
-
-                    if (cmd.HasFlag("only-dirs"))
-                        list = list.Where(e => e.IsDirectory).ToList();
-
-                    // if any file entry is not in current dir, show the parent directories
-                    string cwd = Environment.CurrentDirectory.TrimEnd('\\');
-                    bool showRelativePath = found.Any(x => !string.Equals((x.BaseDirectory ?? "").TrimEnd('\\'), cwd, StringComparison.OrdinalIgnoreCase));
-
-                    if (list.Count == 0)
-                    {
-                        // nothing to show (e.g. only hidden files, or no directories with --only-dirs)
-                    }
-                    else if (cmd.HasFlag("long") || cmd.HasFlag("info") || cmd.HasFlag("full") || ShowStreams || ShowHeader || ShowEncoding)
-                    {
-                        LongList(list, showRelativePath);
-                    }
-                    else if (cmd.HasFlag("oneline"))
-                    {
-                        OneLinerList(list, showRelativePath);
-                    }
-                    else if (list.Count == 1)
-                    {
-                        LongList(list, false);
-                    }
-                    else
-                    {
-                        GridList(list, showRelativePath);
-                    }
-                }
+                Run();
             }
             catch (Exception ex)
             {
-                Die("Guru Meditation: " + ex.Message + Environment.NewLine + ex.StackTrace, 1);
+                FlushOutput();
+                ConsoleHelper.WriteError(ex);
+                Environment.Exit(1);
             }
 
+            FlushOutput();
             if (windows.core.ConsoleWindow.IsStartedFromExplorer())
             {
                 Console.WriteLine("\nPress any key to exit.");
                 FlushOutput();
                 Console.ReadKey();
             }
+            if (failed)
+                Environment.Exit(1);
+        }
 
-        }
-        public static void Die(string msg, int errorcode)
+        static CmdParameters String(string value) => new CmdParameters() { { CmdParameterTypes.STRING, value } };
+
+        static int? Number(string option)
         {
-            FlushOutput();
-            ConsoleHelper.WriteError(msg);
-            Environment.Exit(errorcode);
+            string value = cmd[option].String;
+            if (value == null)
+                return null;
+            if (!int.TryParse(value, out int number) || number < 1)
+                throw new ArgumentException($"--{option} expects a number from 1 on, not \"{value}\"");
+            return number;
         }
-        /*
+
+        static void Run()
+        {
+            switch (cmd["color"].String)
+            {
+                case "always": ConsoleExtensions.Enable(); break;
+                case "never": ConsoleExtensions.Disable(); break;
+                case "auto": break;
+                default: throw new ArgumentException($"unknown value \"{cmd["color"].String}\" for --color, use always, auto or never");
+            }
+
+            bool full = cmd.HasFlag("full");
+            showHidden = cmd.HasFlag("all") || full;
+            maxLevel = Number("level") ?? int.MaxValue;
+            if (cmd["ignore-glob"].String != null)
+                ignored = cmd["ignore-glob"].String.Split('|', StringSplitOptions.RemoveEmptyEntries).Select(ListFormat.Wildcard).ToArray();
+            Compare(new List<FilesystemEntryInfo>()); // an unknown sort field is an error, even if there is nothing to sort
+
+            int? width = Number("width");
+            view = new ListView(cmd)
+            {
+                Info = cmd.HasFlag("info") || full,
+                Streams = cmd.HasFlag("extended") || cmd.HasFlag("streams") || full,
+                Encoding = cmd.HasFlag("encoding"),
+                Header = cmd.HasFlag("header"),
+                Width = width ?? ConsoleHelper.Width,
+            };
+            view.Long = cmd.HasFlag("long") || view.Info || view.Streams || view.Encoding || view.Header;
+            // like eza: one name per line for the next program in a pipe
+            view.OneLine = cmd.HasFlag("oneline") || (Console.IsOutputRedirected && !cmd.HasFlag("grid") && !cmd.HasFlag("across") && width == null);
+
+            string[] paths = cmd["path"].Strings.Where(p => p != null).ToArray();
+            if (paths.Length == 0)
+                paths = new[] { "." };
+
+            var files = new List<ListItem>();
+            var directories = new List<(string Path, FilesystemEntryInfo Entry)>();
+            bool asFiles = cmd.HasFlag("treat-dirs-as-files");
+            int shareLists = 0;
+
+            foreach (string argument in paths)
+            {
+                string path = argument.Replace('/', '\\');
+
+                if (path.StartsWith(@"\\") && path.Trim('\\').Length > 0 && !path.Trim('\\').Contains('\\')) // \\server
+                {
+                    var shares = FileAndDirectoryFilter.GetFilesFromFilter(path).Where(s => showHidden || !s.HasHiddenAttribute).ToList();
+                    if (shares.Count == 0)
+                        Error($"No shares found on \"{argument}\"");
+                    if (paths.Length > 1 && shares.Count > 0)
+                        Heading(argument, shareLists++ == 0);
+                    view.Show(shares.OrderBy(s => s.Name, new NaturalComparer()).Select(s => new ListItem(s)).ToList());
+                    continue;
+                }
+
+                var matches = path.IndexOfAny(new[] { '*', '?' }) >= 0
+                    ? Expand(path)
+                    : File.Exists(path) || Directory.Exists(path) ? new List<string> { path } : new List<string>();
+                if (matches.Count == 0)
+                    Error($"No files found for \"{argument}\"");
+
+                foreach (string match in matches)
+                {
+                    var entry = new FilesystemEntryInfo(match);
+                    if (entry.IsDirectory && !asFiles && !cmd.HasFlag("tree"))
+                        directories.Add((match, entry));
+                    else
+                        files.Add(new ListItem(entry) { Path = match });
+                }
+            }
+
+            if (files.Count > 0)
+            {
+                files = Order(files, f => f.Entry);
+                if (cmd.HasFlag("tree") && !asFiles)
+                    files = files.SelectMany(f => Tree(f, "", "", 0)).ToList();
+                view.Show(files);
+            }
+
+            bool first = files.Count == 0 && shareLists == 0;
+            bool headings = directories.Count > 1 || !first;
+            foreach (var directory in Order(directories, d => d.Entry))
+            {
+                ShowDirectory(directory.Path, headings, first, 1);
+                first = false;
+            }
+        }
+
+        static void Heading(string path, bool first)
+        {
+            if (!first)
+                Console.WriteLine();
+            Console.WriteLine($"{path}:");
+        }
+
+        static void ShowDirectory(string path, bool heading, bool first, int level)
+        {
+            if (heading)
+                Heading(path, first);
+
+            var entries = Read(path);
+            view.Show(entries.Where(IsWanted).Select(e => new ListItem(e)).ToList());
+
+            if (cmd.HasFlag("recurse") && level < maxLevel)
+                foreach (var e in entries.Where(e => e.IsDirectory && e.SymbolicTarget == null))
+                    ShowDirectory(System.IO.Path.Combine(path == "." ? @".\" : path, e.Name), true, false, level + 1);
+        }
+
+        static IEnumerable<ListItem> Tree(ListItem item, string line, string indent, int level)
+        {
+            item.TreeLine = line;
+            yield return item;
+
+            var e = item.Entry;
+            if (!e.IsDirectory || level >= maxLevel || (level > 0 && e.SymbolicTarget != null))
+                yield break;
+
+            var children = Read(e.FullPath).Where(c => IsWanted(c) || c.IsDirectory && cmd.HasFlag("only-files")).ToList();
+            for (int i = 0; i < children.Count; i++)
+            {
+                bool last = i == children.Count - 1;
+                foreach (var child in Tree(new ListItem(children[i]), indent + (last ? "└── " : "├── "), indent + (last ? "    " : "│   "), level + 1))
+                    yield return child;
+            }
+        }
+
+        /// <summary>The visible content of a directory, sorted.</summary>
+        static List<FilesystemEntryInfo> Read(string path)
+        {
+            var entries = new List<FilesystemEntryInfo>();
+            try
+            {
+                foreach (FileSystemInfo info in new DirectoryInfo(path).EnumerateFileSystemInfos())
+                {
+                    if (!showHidden && (info.Name.StartsWith('.') || (info.Attributes & FileAttributes.Hidden) != 0))
+                        continue;
+                    if (ignored.Any(i => i.IsMatch(info.Name)))
+                        continue;
+                    entries.Add(new FilesystemEntryInfo(info));
+                }
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException || ex is IOException)
+            {
+                Error(ex is UnauthorizedAccessException ? $"Access denied: \"{path}\"" : $"{path}: {ex.Message}");
+            }
+            return Order(entries, e => e);
+        }
+
+        // --only-dirs, --only-files, --no-symlinks: what is shown, not where the recursion goes
+        static bool IsWanted(FilesystemEntryInfo e) =>
+            !(cmd.HasFlag("only-dirs") && !e.IsDirectory)
+            && !(cmd.HasFlag("only-files") && e.IsDirectory)
+            && !(cmd.HasFlag("no-symlinks") && e.SymbolicTarget != null);
+
+        static void Error(string message)
+        {
+            FlushOutput(); // so that the message stands where it belongs
+            ConsoleHelper.WriteError(message);
+            failed = true;
+        }
+
+        /// <summary>The paths that match a pattern like "src\*.cs" or "**\*.txt", ** stands for any number of directories.</summary>
+        static List<string> Expand(string path)
+        {
+            string root = System.IO.Path.GetPathRoot(path);
+            var found = new List<string> { root };
+            string[] parts = path.Substring(root.Length).Split('\\', StringSplitOptions.RemoveEmptyEntries);
+
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string part = parts[i];
+                bool last = i == parts.Length - 1;
+                var next = new List<string>();
+                foreach (string directory in found)
+                {
+                    if (part == "**" && !last)
+                    {
+                        next.Add(directory);
+                        AddDirectories(directory, next);
+                    }
+                    else if (part.IndexOfAny(new[] { '*', '?' }) < 0)
+                    {
+                        string p = System.IO.Path.Combine(directory, part);
+                        if (Directory.Exists(p) || last && File.Exists(p))
+                            next.Add(p);
+                    }
+                    else
+                    {
+                        var pattern = ListFormat.Wildcard(part);
+                        foreach (var info in Content(directory))
+                            if (pattern.IsMatch(info.Name) && (last || info is DirectoryInfo) && (showHidden || part.StartsWith('.') || !IsHidden(info)))
+                                next.Add(System.IO.Path.Combine(directory, info.Name));
+                    }
+                }
+                found = next;
+            }
+            return found.Where(f => !ignored.Any(i => i.IsMatch(System.IO.Path.GetFileName(f)))).ToList();
+        }
+
+        static bool IsHidden(FileSystemInfo info) => info.Name.StartsWith('.') || (info.Attributes & FileAttributes.Hidden) != 0;
+
+        static void AddDirectories(string directory, List<string> result)
+        {
+            foreach (var info in Content(directory))
+            {
+                if (info is not DirectoryInfo || (info.Attributes & FileAttributes.ReparsePoint) != 0 || !showHidden && IsHidden(info))
+                    continue;
+                string path = System.IO.Path.Combine(directory, info.Name);
+                result.Add(path);
+                AddDirectories(path, result);
+            }
+        }
+
+        static List<FileSystemInfo> Content(string directory)
+        {
+            try
+            {
+                return new DirectoryInfo(directory.Length == 0 ? "." : directory).EnumerateFileSystemInfos().ToList();
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException || ex is IOException)
+            {
+                Error(ex is UnauthorizedAccessException ? $"Access denied: \"{directory}\"" : $"{directory}: {ex.Message}");
+                return new List<FileSystemInfo>();
+            }
+        }
+
+        // ---- order ------------------------------------------------------------------------------
+
+        static List<T> Order<T>(List<T> items, Func<T, FilesystemEntryInfo> entry)
+        {
+            var byEntry = new Dictionary<FilesystemEntryInfo, T>();
+            foreach (T item in items)
+                byEntry[entry(item)] = item;
+
+            IEnumerable<FilesystemEntryInfo> sorted = Compare(items.Select(entry));
+            if (cmd.HasFlag("reverse"))
+                sorted = sorted.Reverse();
+            if (cmd.HasFlag("group-directories-first") || cmd.HasFlag("full"))
+                sorted = sorted.OrderBy(e => e.IsDirectory ? 0 : 1);
+            else if (cmd.HasFlag("group-directories-last"))
+                sorted = sorted.OrderBy(e => e.IsDirectory ? 1 : 0);
+            return sorted.Select(e => byEntry[e]).ToList();
+        }
+
+        static IEnumerable<FilesystemEntryInfo> Compare(IEnumerable<FilesystemEntryInfo> entries)
+        {
+            var names = entries.OrderBy(e => e.Name, new NaturalComparer());
+            string field = cmd["sort"].String;
+            switch (field)
+            {
+                case "name": return names;
+                case "Name": return entries.OrderBy(e => e.Name, new NaturalComparer(ignoreCase: false));
+                case ".name": return entries.OrderBy(e => e.Name, new NaturalComparer(ignoreDot: true));
+                case ".Name": return entries.OrderBy(e => e.Name, new NaturalComparer(ignoreCase: false, ignoreDot: true));
+                case "size": case "filesize": return names.OrderBy(e => e.Length);
+                case "ext": case "extension": return names.OrderBy(e => e.Extension ?? "", StringComparer.OrdinalIgnoreCase);
+                case "Ext": case "Extension": return names.OrderBy(e => e.Extension ?? "", StringComparer.Ordinal);
+                case "type": return names.OrderBy(e => e.FileType);
+                case "date": case "time": case "mod": case "modified": case "new": case "newest": return names.OrderBy(e => e.LastWriteTime);
+                case "age": case "old": case "oldest": return names.OrderByDescending(e => e.LastWriteTime);
+                case "acc": case "accessed": return names.OrderBy(e => e.LastAccessTime);
+                case "cr": case "created": return names.OrderBy(e => e.CreationTime);
+                case "none": return entries;
+            }
+            throw new ArgumentException($"Unknown sort field \"{field}\". Use one of: name, Name, .name, .Name, size, extension, modified, age, accessed, created, type, none");
+        }
+
+        // ---- help -------------------------------------------------------------------------------
+
         static void ShowHelp()
         {
-            Console.WriteLine($"list, {ConsoleHelper.GetVersionString()}");
-            Console.WriteLine($"Usage: {AppDomain.CurrentDomain.FriendlyName.Replace(".exe","")} [{"Options".Pastel(color2)}] [[{"--path".Pastel(color2)}|{"-p".Pastel(color2)}] path]");
-            Console.WriteLine($"Options:");
-            foreach (CmdOption c in cmd.OrderBy(x => x.Name))
-            {
-                string l = $"  --{c.Name}".Pastel("9CDCFE") + (!string.IsNullOrEmpty(c.ShortName) ? $", {("-" + c.ShortName).Pastel("9CDCFE")}" : "") + (c.Parameters.Count > 0 && c.CmdType != CmdCommandTypes.FLAG ? " <" + string.Join(", ", c.Parameters.Select(x => x.Type.ToString().ToLower().Pastel("569CD6")).ToArray()) + ">" : "") + ": " + c.Description;
-                Console.WriteLine(l);
-            }
-            //WriteError("Usage: subnet [ip/cidr|ip/mask|ip number_of_hosts]");
-            Exit(0);
-        }
-        */
-
-        static void ShowHelp(bool more = true)
-        {
-            ShowVersion();
-            //Console.WriteLine($"Usage: {AppDomain.CurrentDomain.FriendlyName.Pastel(color1)} [{"Options".Pastel(color2)}] {{\"file\"|{"-i".Pastel(color2)} \"input string\"}}");
-            Console.WriteLine($"Usage: {AppDomain.CurrentDomain.FriendlyName.Replace(".exe", "")} [{"Options".Pastel(color2)}] [[{"--path".Pastel(color2)}|{"-p".Pastel(color2)}] path]");
-            Console.WriteLine($"\n{"Options".Pastel(color2)}:");
-            foreach (CmdOption c in cmd.OrderBy(x => x.Name))
-            {
-                string l = $"  --{c.Name}".Pastel(color1) + (!string.IsNullOrEmpty(c.ShortName) ? $", {("-" + c.ShortName).Pastel(color1)}" : "") + (c.Parameters.Count > 0 && c.CmdType != CmdCommandTypes.FLAG ? " <" + string.Join(", ", c.Parameters.Select(x => x.Type.ToString().ToLower().Pastel(color2)).ToArray()) + ">" : "") + ": " + c.Description;
-                Console.WriteLine(l);
-            }
-            //WriteError("Usage: subnet [ip/cidr|ip/mask|ip number_of_hosts]");
-            Environment.Exit(0);
-        }
-        static void ShowLongHelp()
-        {
-            ShowHelp(false);
-
-        }
-        static void ShowVersion()
-        {
-            string version_string = ("v" + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString() + " ").PadLeft(0);
-            Console.WriteLine(@"█    ▄█    ▄▄▄▄▄      ▄▄▄▄▀ ".Pastel("#ff5d8f"));
-            Console.WriteLine(@"█    ██   █     ▀▄ ▀▀▀ █    ".Pastel("#ff87ab"));
-            Console.WriteLine(@"█    ██ ▄  ▀▀▀▀▄       █    ".Pastel("#ffa6c1"));
-            Console.WriteLine(@"███▄ ▐█  ▀▄▄▄▄▀       █     ".Pastel("#ffc4d6"));
-            Console.WriteLine(@"    ▀ ▐              ▀  ".Pastel("#fadde1") + version_string.Pastel("#fadde1"));
+            string version = ("v" + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version + " ");
+            Console.WriteLine(@"█    ▄█    ▄▄▄▄▄      ▄▄▄▄▀ ".Pastel(color1));
+            Console.WriteLine(@"█    ██   █     ▀▄ ▀▀▀ █    ".Pastel(color1));
+            Console.WriteLine(@"█    ██ ▄  ▀▀▀▀▄       █    ".Pastel(color1));
+            Console.WriteLine(@"███▄ ▐█  ▀▄▄▄▄▀       █     ".Pastel(color2));
+            Console.WriteLine((@"    ▀ ▐              ▀  " + version).Pastel(color2));
             Console.WriteLine();
-            Console.WriteLine("list is part of " + ConsoleHelper.GetVersionString(color1,color2));
-        }
-
-        static string ShortenString(string str, int maxchars, string color1, string color2, string color3)
-        {
-            if (str.Length <= maxchars)
-                return str;
-
-            int half = maxchars / 2;
-            return $"{str.Substring(0, half - 2).Pastel(color1)}{"...".Pastel(color2)}{str.Substring(str.Length - half, half).Pastel(color3)}";
-        }
-
-        static string ShortenMIMEType(string input, int maxchars, string color1, string color2, string color3)
-        {
-            string str = input.Replace("application/", "app/").Replace("inode/","");
-            
-            if (str.Length <= maxchars)
-                return str;
-
-            int half = maxchars / 2;
-            return $"{str.Substring(0, half - 2).Pastel(color1)}{"...".Pastel(color2)}{str.Substring(str.Length - half, half).Pastel(color3)}";
-        }
-
-
-
-        static void Exit(int exitCode)
-        {
-            if (windows.core.ConsoleWindow.IsStartedFromExplorer())
+            Console.WriteLine("list is part of " + ConsoleHelper.GetVersionString(color1, color2));
+            Console.WriteLine($"Usage: list [{"Options".Pastel(color2)}] [path ...]");
+            Console.WriteLine($"\n{"Options".Pastel(color2)}:");
+            foreach (CmdOption c in cmd)
             {
-                Console.WriteLine("\nPress any key to exit.");
-                FlushOutput();
-                Console.ReadKey();
+                if (c.Name == "path")
+                    continue;
+                string left = (string.IsNullOrEmpty(c.ShortName) ? "    " : $"-{c.ShortName}, ") + $"--{c.Name}" + (c.CmdType == CmdCommandTypes.FLAG ? "" : " <value>");
+                Console.WriteLine($"  {left.PadRight(33).Pastel(color1)} {c.Description}");
             }
-
-            Environment.Exit(exitCode);
-        }
-
-        static List<FilesystemEntryInfo> SortFileSystemList(List<FilesystemEntryInfo> ei)
-        {
-            List<FilesystemEntryInfo> result = new List<FilesystemEntryInfo>();
-
-            string cmdSortString = cmd["sort"].Strings[0];
-
-            if (cmdSortString == ".name")
-                cmdSortString = "dotname";
-            else if (cmdSortString == ".Name")
-                cmdSortString = "Dotname";
-
-            OrderBy orderBy;
-            if (!Enum.TryParse(cmdSortString, false, out orderBy))
-                Die($"Unknown sort field \"{cmdSortString}\". Use one of: name, Name, .name, .Name, size, extension, modified, accessed, created, type", 1);
-
-            if (cmd.HasFlag("group-directories-first") || cmd.HasFlag("full"))
-            {
-                var dirs = SortFileSystemList(ei.Where(o => o.IsDirectory).ToList(), orderBy);
-                var files = SortFileSystemList(ei.Where(o => !o.IsDirectory).ToList(), orderBy);
-
-                result.AddRange(dirs);
-                result.AddRange(files);
-            }
-            else
-            {
-                result = SortFileSystemList(ei, orderBy);
-            }
-
-            if (cmd.HasFlag("reverse"))
-                result.Reverse();
-
-            return result;
-        }
-
-        static List<FilesystemEntryInfo> SortFileSystemList(List<FilesystemEntryInfo> ei, OrderBy order)
-        {
-            List<FilesystemEntryInfo> result = null;
-            switch (order)
-            {
-                case OrderBy.name:
-                    result = ei.OrderBy(o => o.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
-                    break;
-                case OrderBy.Name:
-                    result = ei.OrderBy(o => o.Name, StringComparer.CurrentCulture).ToList();
-                    break;
-                case OrderBy.dotname:
-                    result = ei.OrderBy(o => o.Name, new WithoutDotComparer(StringComparer.CurrentCultureIgnoreCase)).ToList();
-                    break;
-                case OrderBy.Dotname:
-                    result = ei.OrderBy(o => o.Name, new WithoutDotComparer(StringComparer.CurrentCulture)).ToList();
-                    break;
-                case OrderBy.size:
-                    result = ei.OrderBy(o => o.Length).ToList();
-                    break;
-                case OrderBy.extension:
-                    result = ei.OrderBy(o => o.Extension).ToList();
-                    break;
-                case OrderBy.type:
-                    result = ei.OrderBy(o => o.FileType).ToList();
-                    break;
-                case OrderBy.modified:
-                    result = ei.OrderBy(o => o.LastWriteTime).ToList();
-                    break;
-                case OrderBy.created:
-                    result = ei.OrderBy(o => o.CreationTime).ToList();
-                    break;
-                case OrderBy.accessed:
-                    result = ei.OrderBy(o => o.LastAccessTime).ToList();
-                    break;
-                default:
-                    result = ei.ToList();
-                    break;
-            }
-            return result;
-        }
-
-        static void OneLinerList(List<FilesystemEntryInfo> ei, bool printParentDiretory = false)
-        {
-            foreach (FilesystemEntryInfo e in SortFileSystemList(ei))
-            {
-                if (!e.HasHiddenAttribute || ShowHidden)
-                {
-                    var parent_directory = "." + Path.DirectorySeparatorChar + e.GetRelativeParent(Environment.CurrentDirectory) + Path.DirectorySeparatorChar;
-                    Console.WriteLine((printParentDiretory ? parent_directory.Pastel(ColorTheme.Directory) : "") + e.Name.Pastel(e.ColorString));
-                }
-            }
-        }
-
-
-        static void GridList(List<FilesystemEntryInfo> ei, bool printParentDiretory = false)
-        {
-            if (ei.Count == 0)
-                return;
-
-            var sorted = SortFileSystemList(ei);
-            int width = ConsoleHelper.Width;
-            string separator = Path.DirectorySeparatorChar.ToString();
-
-            var prefixes = new string[sorted.Count];
-            int cellWidth = 0;
-            for (int i = 0; i < sorted.Count; i++)
-            {
-                string prefix = "";
-                if (printParentDiretory)
-                {
-                    string parent = sorted[i].GetRelativeParent(Environment.CurrentDirectory);
-                    prefix = parent + (parent.EndsWith(separator) ? "" : separator);
-                }
-                prefixes[i] = prefix;
-                cellWidth = Math.Max(cellWidth, prefix.Length + sorted[i].Name.Length);
-            }
-            cellWidth += 2;
-
-            // at least one column, even if a name is wider than the console
-            int columns = Math.Max(1, Math.Min(sorted.Count, (width + 1) / cellWidth));
-            int rows = (int)Math.Ceiling((double)sorted.Count / columns);
-            columns = (int)Math.Ceiling((double)sorted.Count / rows); // no empty trailing columns
-
-            var line = new StringBuilder();
-            for (int row = 0; row < rows; row++)
-            {
-                line.Clear();
-                for (int col = 0; col < columns; col++)
-                {
-                    int index = col * rows + row;
-                    if (index >= sorted.Count)
-                        break;
-
-                    var e = sorted[index];
-                    if (prefixes[index].Length > 0)
-                        line.Append(prefixes[index].Pastel(ColorTheme.Directory));
-                    line.Append(e.Name.Pastel(e.ColorString));
-
-                    if (index + rows < sorted.Count) // padding is not needed behind the last cell of a row
-                        line.Append(' ', cellWidth - prefixes[index].Length - e.Name.Length);
-                }
-                Console.WriteLine(line.ToString());
-            }
-        }
-
-        static void LongList(List<FilesystemEntryInfo> ei, bool printParentDiretory = false)
-        {
-            /*
-                d - Directory
-                a - Archive
-                r - Read-only
-                h - Hidden
-                s - System
-                l - Reparse point, symlink, etc.ls 
-            */
-            if (ei.Count == 0)
-                return;
-
-            // read owners/permissions of all entries in parallel (the console output stays sequential)
-            if (ei.Count > 16)
-                Parallel.ForEach(ei, e => { try { e.Prefetch(); } catch { } });
-
-            int longestName = ei.Max(r => r.Name.Length);
-            int longestShortOwner = ei.Max(r => r.ShortOwner.Length);
-            int longestLongOwner = ei.Max(r => r.Owner.Length);
-            int longestSize = ei.Max(r => r.HumanReadbleSize.Length);
-            int longestEncoding = 0;
-            int longestDesciption = 0;
-
-            if(cmd.HasFlag("bytes"))
-                longestSize = ei.Max(r => r.Length.ToString().Length); // get number length
-
-
-            if (ShowEncoding)
-                longestEncoding = ei.Max(r => r.Encoding.Length);
-
-            if (ShowInfo)
-                longestDesciption = ei.Max(r => r.FileTypeDescription.Length);
-
-            int maxPos = 9 + longestSize + 1 + longestName + 1 + longestShortOwner + 1 + (longestDesciption != 0 ? longestDesciption + 1 : 0) + (longestEncoding != 0 ? longestEncoding + 1 : 0);
-
-            if (ShowHeader)
-            {
-                string owner = ShowLongOwner ? "Owner".PadRight(longestLongOwner) : "Owner".PadRight(longestShortOwner);
-                string size = "Size".PadRight(longestSize);
-                string header = $"Attrib.  {owner} Date   Time  {size}  Filename";
-                Console.WriteLine(header);
-                Console.WriteLine("".PadLeft(header.Length,'-'));
-            }
-
-            foreach (FilesystemEntryInfo e in SortFileSystemList(ei))
-            {
-                if (!e.HasHiddenAttribute || ShowHidden)
-                {
-                    /*
-                    if(e.IsDirectory && !e.CanRead) { 
-                        Console.WriteLine("Access to '".Pastel("#ff4500") + $"{e.FullPath}".Pastel(ColorTheme.Default1) + "' is denied!".Pastel("#ff4500"));
-                        continue;
-                    }
-                    */
-
-                    //char[] mode = "------".ToCharArray();
-
-                    string mode = "";
-                    string minus = "-".Pastel("#606060");
-
-                    mode += e.IsDirectory ? "d".Pastel(ColorTheme.Directory) : ".".Pastel(e.ColorString);
-                    mode += e.HasArchiveAttribute ? "a".Pastel("#ffd700") : minus;
-                    mode += e.Owner == string.Empty ? "!".PastelBg("#ff4500").Pastel("#ffffff") : minus;
-                    mode += !e.CanWrite ? "W".Pastel("#ff4500") : (e.HasReadOnlyAttribute ? "r".Pastel("#ff4500") : minus);
-                    mode += e.HasHiddenAttribute ? "h".Pastel(ColorTheme.DarkColor) : minus;
-                    mode += e.HasSystemAttribute ? "s".Pastel("#ff8c00") : minus;
-                    mode += e.IsLink ? "l".Pastel(ColorTheme.Symlink) : minus;
-                    mode += e.FileType == FileTypes.Executable ? "x".Pastel(e.ColorString) : minus;
-
-                    Console.Write(mode + " ");
-
-
-                    string owner = "";
-                    if(ShowLongOwner || !e.IsShare)
-                        owner = (e.ShortOwner != string.Empty ? e.ShortOwner.PadRight(longestShortOwner).Pastel("#F9F1A5") : "?".PadRight(longestShortOwner).Pastel("#ff4500"));
-                    else
-                        owner = (e.Owner != string.Empty ? e.Owner.PadRight(longestLongOwner).Pastel("#F9F1A5") : "?".PadRight(longestLongOwner).Pastel("#ff4500"));
-
-                    Console.Write($"{owner} ");
-                    int sizepos = 0;
-                    string size = "";
-                    string encoding = "";
-                    string lastWriteTime = "";
-
-                    // visible width of everything written so far (console cursor position can't be used with buffered output)
-                    sizepos = 9 + (ShowLongOwner || !e.IsShare ? longestShortOwner : longestLongOwner) + 1;
-
-                    if (!e.IsShare)
-                    {
-                        lastWriteTime = $"{e.HumanReadableLastWriteTime.Pastel("#4169e1")} ";
-                        Console.Write(lastWriteTime);
-                        sizepos += e.HumanReadableLastWriteTime.Length + 1;
-
-                        if (ShowEncoding)
-                        {
-                            encoding = $"{e.Encoding.PadRight(longestEncoding + 1).Pastel(ColorTheme.Comment)}";
-                            Console.Write(encoding);
-                            sizepos += longestEncoding + 1;
-                        }
-
-                        if(cmd.HasFlag("bytes"))
-                            size = e.IsDirectory ? "-".PadLeft(longestSize + 1).Pastel(ColorTheme.DarkColor) : e.Length.ToString().PadLeft(longestSize).Pastel(ColorTheme.Default1);
-                        else
-                            size = e.IsDirectory ? "-".PadLeft(longestSize + 1).Pastel(ColorTheme.DarkColor) : e.HumanReadbleSize.PadLeft(e.Length == 0 || e.HumanReadbleSizeSuffix == string.Empty ? longestSize + 1 : longestSize).Pastel(ColorTheme.Default1) + e.HumanReadbleSizeSuffix.Pastel(ColorTheme.Default2);
-                        Console.Write($"{size} ");
-                    }
-
-                    string parent_dir = (e.GetRelativeParent(Environment.CurrentDirectory) + Path.DirectorySeparatorChar).Pastel(ColorTheme.Directory);
-
-                    string name = e.Name.Pastel(e.ColorString);
-                    if(e.IsShare)
-                    {
-                        if (e.ShareName.EndsWith("$"))
-                            name = e.ShareName.Substring(0, e.ShareName.Length - 1).Pastel(ColorTheme.DarkColor) + "$".Pastel(ColorTheme.HighLight1);
-                        else 
-                            name = e.ShareName.Pastel(ColorTheme.Directory);
-                    }
-
-                    string output_name = printParentDiretory ? parent_dir + name : name;
-
-
-
-                    //int filepos = Console.CursorLeft;
-                    int filepos = 0;
-                    string prefix = "";
-                    //int maxDescLength = ConsoleHelper.Width - Console.CursorLeft - 8;
-                    int maxDescLength = Math.Max(20, ConsoleHelper.Width - 4);
-
-                    /*
-                    string spaces = "";
-                    for (int i = 0; i < filepos; i++)
-                        spaces += " ";
-                    */
-
-                    Console.Write(output_name);
-
-
-
-                    if (e.IsLink)
-                    {
-                        //string target = (" -> " + PathHelper.GetRelativePath(path, e.LinkTarget));
-                        try
-                        {
-                            string target = (" -> " + PathHelper.GetRelativePath(e.FullPath, e.LinkTarget));
-                            Console.Write(target);
-                        }
-                        catch
-                        {
-                            ; // unresolvable reparse point (broken link, cloud placeholder, ...)
-                        }
-                    }
-
-
-
-                    if (ShowInfo && !e.IsDirectory && !string.IsNullOrWhiteSpace(e.FileTypeDescription))
-                    {
-                        Console.WriteLine();
-                        //ConsoleHelper.WriteSplittedText("File information:\n", maxDescLength, "  ", filepos, ColorTheme.Comment);
-                        ConsoleHelper.WriteSplittedText($"Additional information\n", maxDescLength, "", filepos, "808080");
-                        ConsoleHelper.WriteSplittedText($"Created: " + e.CreationTime.ToLongDateString() + ", " + e.CreationTime.ToLongTimeString() + "\n", maxDescLength - 2, prefix, filepos + 2, ColorTheme.Comment);
-                        ConsoleHelper.WriteSplittedText($"Modified: " + e.LastWriteTime.ToLongDateString() + ", " + e.LastWriteTime.ToLongTimeString() + "\n", maxDescLength - 2, prefix, filepos + 2, ColorTheme.Comment);
-                        ConsoleHelper.WriteSplittedText($"Last Access: " + e.LastAccessTime.ToLongDateString() + ", " + e.LastAccessTime.ToLongTimeString() + "\n", maxDescLength - 2, prefix, filepos + 2, ColorTheme.Comment);
-                        ConsoleHelper.WriteSplittedText($"MIME-Type: " + e.MIMEType + "\n", maxDescLength-2, prefix, filepos + 2, ColorTheme.Comment);
-                        ConsoleHelper.WriteSplittedText($"Encoding: " + e.Encoding + "\n", maxDescLength - 2, prefix, filepos + 2, ColorTheme.Comment);
-                        ConsoleHelper.WriteSplittedText("Description\n", maxDescLength, prefix, filepos, "808080");
-                        ConsoleHelper.WriteSplittedText(e.FileTypeDescription, maxDescLength-2, prefix, filepos+2, ColorTheme.Comment);
-
-                        var netVersion = AssemblyHelper.GetNETVersionFromAssembly(e.FullPath);
-                        if (netVersion != null)
-                        {
-                            ConsoleHelper.WriteSplittedText("\n.NET Version\n", maxDescLength, prefix, filepos, "808080");
-                            ConsoleHelper.WriteSplittedText(netVersion, maxDescLength - 2, prefix, filepos + 2, ColorTheme.Comment);
-                        }
-                    }
-
-
-                    if (ShowInfo && !e.IsDirectory)
-                    {
-                        var cert = e.Certificate;
-                        if (cert != null)
-                        {
-                            Console.WriteLine();
-                            var dateColor = ColorTheme.Comment;
-
-                            if (cert.NotAfter < DateTime.Now)
-                                dateColor = ColorTheme.Error1;
-
-                            ConsoleHelper.WriteSplittedText("Digital signature\n", maxDescLength, prefix, filepos, "808080");
-                            /*
-                            if (!e.IsCertificateValid)
-                            {
-                                Console.Write("Not valid\n".Pastel("#ff4500"));
-                            }
-                            else
-                            {
-                                Console.Write("Valid\n".Pastel("#666666"));
-                            }
-                            */
-                            string hasPrivKey = cert.HasPrivateKey ? "Yes" : "No";
-                            //ConsoleHelper.WriteSplittedText($"Serial: {cert.SerialNumber}\n", maxDescLength, "  ", filepos + 2, ColorTheme.Comment);
-
-                            ConsoleHelper.WriteSplittedText($"Signature algorithm: {cert.SignatureAlgorithm.FriendlyName}\n", maxDescLength, prefix, filepos + 2, ColorTheme.Comment);
-                            ConsoleHelper.WriteSplittedText($"Not before: {cert.NotBefore.ToShortDateString()}\n", maxDescLength, prefix, filepos + 2, ColorTheme.Comment);
-                            ConsoleHelper.WriteSplittedText($"Not after: {cert.NotAfter.ToShortDateString().Pastel(dateColor)}\n", maxDescLength, prefix, filepos + 2, ColorTheme.Comment);
-                            
-                            ConsoleHelper.WriteSplittedText("Subject:\n", maxDescLength - 2, prefix, filepos + 2, ColorTheme.Comment);
-                            ConsoleHelper.WriteSplittedText($"{cert.Subject}", maxDescLength - 4, prefix, filepos + 4, ColorTheme.Comment);
-
-                            //ConsoleHelper.WriteSplittedText("Issuer:\n", maxDescLength - 2, "  ", filepos + 2, ColorTheme.Comment);
-                            //ConsoleHelper.WriteSplittedText($"{cert.Issuer}\n", maxDescLength - 4, "  ", filepos + 4, ColorTheme.Comment);
-
-                            
-                            /*
-                            ConsoleHelper.WriteSplittedText($"Public key: {cert.PublicKey.Oid.FriendlyName}", maxDescLength, "  ", filepos + 2, ColorTheme.Comment);
-                            try
-                            {
-                                Console.Write($" ({cert.PublicKey.Key.KeyExchangeAlgorithm}, {cert.PublicKey.Key.KeySize} bit)\n".Pastel(ColorTheme.Comment));
-                            }
-                            catch
-                            {
-                                Console.Write($"\n");
-                            }
-                            */
-                            //ConsoleHelper.WriteSplittedText($"Has private key: {hasPrivKey}\n", maxDescLength, "  ", filepos + 2, ColorTheme.Comment);
-                            //ConsoleHelper.WriteSplittedText($"Hash: {cert.GetCertHashString()}\n", maxDescLength, "  ", filepos + 2, ColorTheme.Comment);
-
-                            //Console.Write(cert.GetNameInfo(System.Security.Cryptography.X509Certificates.X509NameType, false));
-                            /*
-                            ConsoleHelper.WriteSplittedText("Extensions:\n", maxDescLength - 2, "  ", filepos + 2, ColorTheme.Comment);
-                            foreach(var ext in cert.Extensions)
-                            {
-                                ConsoleHelper.WriteSplittedText($"{ext.Oid.FriendlyName}\n", maxDescLength, "  ", filepos, ColorTheme.Comment);
-                                //ConsoleHelper.WriteSplittedText($"{ext.}", maxDescLength - 4, "  ", filepos + 4, ColorTheme.Comment);
-                            }
-                            */
-                            
-                        }
-
-                    }
-
-                    Console.WriteLine();
-
-                    if (ShowStreams && e.CanRead)
-                    {
-                        if (e.AlternateDataStreams != null)
-                        {
-                            var spaceSpaces = "";
-                            for (int i = 0; i < sizepos; i++)
-                                spaceSpaces += " ";
-                            
-                            if (e.AlternateDataStreams.Count() > 1)
-                                ConsoleHelper.WriteSplittedText("Alternate Data Streams\n", maxDescLength, prefix, filepos, "808080");
-
-                            try
-                            {
-                                foreach (var s in e.AlternateDataStreams)
-                                {
-                                    if (s.Name != String.Empty)
-                                    {
-                                        string streamName = s.Name.Replace(":$DATA", "");
-                                        (string streamSize, string streamSizeSuffix) = UnitHelper.GetHumanReadableSize(s.Length);
-                                        Console.WriteLine(//$"{spaceSpaces}" +
-                                                            $"  {e.Name.Pastel(e.ColorString)}{":".Pastel(ColorTheme.Text)}{streamName.Pastel("808080")} (Size: {streamSize.Pastel(ColorTheme.Default1)}{streamSizeSuffix.Pastel(ColorTheme.Default2)})".Pastel(ColorTheme.Comment));
-                                        
-                                        if (streamName == "Zone.Identifier")
-                                        {
-                                            try
-                                            {
-                                                using (StreamReader reader = new StreamReader(s.OpenRead()))
-                                                {
-                                                    string content = reader.ReadToEnd();
-
-                                                    string zoneID = null;
-                                                    string hostUrl = null;
-
-                                                    string zoneIdStr = null;
-                          
-                                                    var pattern = @"ZoneId=(\d)";
-                                                    var match = Regex.Match(content, pattern, RegexOptions.Multiline);
-                                                    if (match.Success)
-                                                    {
-                                                        zoneID = match.Groups[1].Value;
-                                                        switch (zoneID)
-                                                        {
-                                                            case "0":
-                                                                zoneIdStr = "locale machine";
-                                                                break;
-                                                            case "1":
-                                                                zoneIdStr = "local intranet";
-                                                                break;
-                                                            case "2":
-                                                                zoneIdStr = "trusted sites";
-                                                                break;
-                                                            case "3":
-                                                                zoneIdStr = "Internet";
-                                                                break;
-                                                            case "4":
-                                                                zoneIdStr = "restricted sites";
-                                                                break;
-                                                            default:
-                                                            
-                                                                break;
-
-                                                        }
-                                                    }
-
-                                                    pattern = @"HostUrl=(.*)";
-                                                    match = Regex.Match(content, pattern,RegexOptions.Multiline);
-
-                                                    if (match.Success)
-                                                        hostUrl = match.Groups[1].Value;
-
-
-                                                    if (zoneIdStr != null)
-                                                    {
-                                                        ConsoleHelper.WriteSplittedText($"Zone: {zoneID}, {zoneIdStr}", maxDescLength - 4, prefix, filepos + 4, ColorTheme.Comment);
-                                                        Console.WriteLine();
-                                                    }
-
-                                                    if (hostUrl != null)
-                                                        ConsoleHelper.WriteSplittedText($"Host URL: {hostUrl}", maxDescLength - 4, prefix, filepos + 4, ColorTheme.Comment);
-                                                    else
-                                                        ConsoleHelper.WriteSplittedText($"Host URL: <empty>", maxDescLength - 4, prefix, filepos + 4, ColorTheme.Comment);
-
-                                                    Console.WriteLine();
-                                                }
-                                            }
-                                            catch
-                                            {
-                                                ; // Console.WriteLine("Empty Zone Identifier?!");
-                                            }
-                                        }
-                                        else
-                                        
-                                        if (ShowInfo)
-                                        {
-                                            ConsoleHelper.WriteSplittedText(MIMEHelper.GetDescription(s.OpenRead()), maxDescLength - 4, "  ", filepos + 4, ColorTheme.Comment);
-                                            Console.WriteLine();
-                                        }
-                                        
-                                    }
-                                    
-                                }
-                            }
-                            catch
-                            {
-                                Console.WriteLine($"{spaceSpaces}{string.Empty.PadLeft(longestSize, ' ')}{"Access denied".Pastel(ColorTheme.Error1)}");
-                            }
-                            //if (e.AlternateDataStreams.Count() > 1) Console.WriteLine();
-                        }
-                    }
-
-                }
-            }
-
-
-        }
-
-
-    }
-
-    class WithoutDotComparer : IComparer<string>
-    {
-        private readonly IComparer<string> _baseComparer;
-        public WithoutDotComparer(IComparer<string> baseComparer)
-        {
-            _baseComparer = baseComparer;
-        }
-
-        public int Compare(string x, string y)
-        {
-            /*
-                // "b" comes before everything else
-                if (_baseComparer.Compare(x, "b") == 0)
-                    return -1;
-                if (_baseComparer.Compare(y, "b") == 0)
-                    return 1;
-
-                // "c" comes next
-                if (_baseComparer.Compare(x, "c") == 0)
-                    return -1;
-                if (_baseComparer.Compare(y, "c") == 0)
-                    return 1;
-            */
-
-            string a = x;
-            string b = y;
-
-            if(a.StartsWith("."))
-                a = a.Substring(1);
-            if (b.StartsWith("."))
-                b = b.Substring(1);
-
-            return _baseComparer.Compare(a, b);
         }
     }
 }

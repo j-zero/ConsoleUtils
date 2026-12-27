@@ -20,11 +20,11 @@ namespace certy
 {
     internal class Program
     {
-        static System.Drawing.Color GoodColor = System.Drawing.Color.LimeGreen;
-        static System.Drawing.Color WarnColor = System.Drawing.Color.LightGoldenrodYellow;
-        static System.Drawing.Color BadColor = System.Drawing.Color.OrangeRed;
-        static System.Drawing.Color WarnColor2 = System.Drawing.Color.Yellow;
-        static System.Drawing.Color BadColor2 = System.Drawing.Color.Firebrick;
+        static string GoodColor = "bright-green";
+        static string WarnColor = "yellow";
+        static string BadColor = "bright-red";
+        static string WarnColor2 = "bright-yellow";
+        static string BadColor2 = "red";
         static string HeaderColor = ColorTheme.OffsetColorHighlight;
         static string HeaderColor2 = ColorTheme.OffsetColorHighlight2;
 
@@ -137,12 +137,12 @@ namespace certy
 
         static void ShowHelp()
         {
-            Console.WriteLine($"certy, {ConsoleHelper.GetVersionString("9CDCFE", "569CD6")}");
+            Console.WriteLine($"certy, {ConsoleHelper.GetVersionString("bright-cyan", "cyan")}");
             Console.WriteLine($"Usage: {AppDomain.CurrentDomain.FriendlyName} [Options] {{[--host|-h] [--port|-p]}}");
             Console.WriteLine($"Options:");
             foreach (CmdOption c in cmd.OrderBy(x => x.Name))
             {
-                string l = $"  --{c.Name}".Pastel("9CDCFE") + (!string.IsNullOrEmpty(c.ShortName) ? $", {("-" + c.ShortName).Pastel("9CDCFE")}" : "") + (c.Parameters.Count > 0 && c.CmdType != CmdCommandTypes.FLAG ? " <" + string.Join(", ", c.Parameters.Select(x => x.Type.ToString().ToLower().Pastel("569CD6")).ToArray()) + ">" : "") + ": " + c.Description;
+                string l = $"  --{c.Name}".Pastel("bright-cyan") + (!string.IsNullOrEmpty(c.ShortName) ? $", {("-" + c.ShortName).Pastel("bright-cyan")}" : "") + (c.Parameters.Count > 0 && c.CmdType != CmdCommandTypes.FLAG ? " <" + string.Join(", ", c.Parameters.Select(x => x.Type.ToString().ToLower().Pastel("cyan")).ToArray()) + ">" : "") + ": " + c.Description;
                 Console.WriteLine(l);
             }
             //WriteError("Usage: subnet [ip/cidr|ip/mask|ip number_of_hosts]");

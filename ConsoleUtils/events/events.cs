@@ -14,8 +14,8 @@ namespace events
     public class events
     {
         static bool ask_to_close = false;
-        static string color1 = "f25c54";
-        static string color2 = "f4845f";
+        static string color1 = "red";
+        static string color2 = "bright-red";
         static bool DEBUG = false;
         static CmdParser cmd;
         static string full_log_path = null;
@@ -31,11 +31,11 @@ namespace events
             var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
             string version_string = ("" + ver.Major + "." + ver.Minor + "").PadLeft(7);
 
-            Console.WriteLine(@"███████ ██    ██ ███████ ███    ██ ████████ ███████".Pastel("#f25c54"));
-            Console.WriteLine(@"██      ██    ██ ██      ████   ██    ██    ██      ".Pastel("#f27059"));
-            Console.WriteLine(@"█████   ██    ██ █████   ██ ██  ██    ██    ███████ ".Pastel("#f4845f"));
-            Console.WriteLine(@"██       ██  ██  ██      ██  ██ ██    ██         ██ ".Pastel("#f79d65"));
-            Console.WriteLine((@"███████   ████   ███████ ██   ████    ██    " + (version_string).PastelBg("#f7b267").Pastel("#f25c54")).Pastel("#f7b267")); //███████ " + version_string).PastelBg("#f7b267"));
+            Console.WriteLine(@"███████ ██    ██ ███████ ███    ██ ████████ ███████".Pastel("red"));
+            Console.WriteLine(@"██      ██    ██ ██      ████   ██    ██    ██      ".Pastel("red"));
+            Console.WriteLine(@"█████   ██    ██ █████   ██ ██  ██    ██    ███████ ".Pastel("bright-red"));
+            Console.WriteLine(@"██       ██  ██  ██      ██  ██ ██    ██         ██ ".Pastel("yellow"));
+            Console.WriteLine((@"███████   ████   ███████ ██   ████    ██    " + (version_string).PastelBg("yellow").Pastel("red")).Pastel("yellow")); //███████ " + version_string).PastelBg("yellow"));
             Console.WriteLine("Part of " + GetURL());
 
 
@@ -88,14 +88,14 @@ namespace events
             var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
             string version_string = ("" + ver.Major + "." + ver.Minor + "." + ver.Revision).PadLeft(7);
 
-            WriteLine(("E".Pastel("#f25c54") +"V".Pastel("#f27059") + "E".Pastel("#f4845f") + "N".Pastel("#f79d65") + "T".Pastel("#f7b267") + "S".Pastel("#f7b267") + " " + version_string.Pastel("#f7b267") + " is part of " + GetURL()));
+            WriteLine(("E".Pastel("red") +"V".Pastel("red") + "E".Pastel("bright-red") + "N".Pastel("yellow") + "T".Pastel("yellow") + "S".Pastel("yellow") + " " + version_string.Pastel("yellow") + " is part of " + GetURL()));
             
 
             WriteLine(($"Keys: " 
-                + $"{(" 0..5".Pastel(color1) + " log level ".Pastel(Color.Black)).PastelBg(EventColors.fg)} "
-                + $"{(" P".Pastel(color1) + " pause ".Pastel(Color.Black)).PastelBg(EventColors.fg)} "
-                + $"{(" F".Pastel(color1) + " toggle > file ".Pastel(Color.Black)).PastelBg(EventColors.fg)} "
-                + $"{(" SPC".Pastel(color1) + " print line ".Pastel(Color.Black)).PastelBg(EventColors.fg)} "));
+                + $"{(" 0..5".Pastel(color1) + " log level ".Pastel(EventColors.black)).PastelBg("white")} "
+                + $"{(" P".Pastel(color1) + " pause ".Pastel(EventColors.black)).PastelBg("white")} "
+                + $"{(" F".Pastel(color1) + " toggle > file ".Pastel(EventColors.black)).PastelBg("white")} "
+                + $"{(" SPC".Pastel(color1) + " print line ".Pastel(EventColors.black)).PastelBg("white")} "));
 
 
             if (!cmd.HasFlag("disable-logging") && cmd["file"].StringIsNotNull)
@@ -381,13 +381,18 @@ namespace events
                     }
                     else
                     {
-                        if (!cmd.HasFlag("colored-log"))
+                        bool colors = ConsoleExtensions.Enabled;
+                        if (cmd.HasFlag("colored-log"))
+                            ConsoleExtensions.Enable();
+                        else
                             ConsoleExtensions.Disable();
 
                         WriteLogLine($"{time.Pastel(EventColors.green)}, {hostname}, {levelText.Pastel(levelColor)}, {logname.Pastel(EventColors.fg)}:{source.Pastel(EventColors.fg)} (Pid: {pid}), Event-ID: {id.Pastel(EventColors.fg)}, User: {user.Pastel(EventColors.fg)}:\n{description}\n---".Pastel(EventColors.lighter_grey), full_log_path);
                         
-                        if (!cmd.HasFlag("colored-log"))
+                        if (colors)
                             ConsoleExtensions.Enable();
+                        else
+                            ConsoleExtensions.Disable();
                     }
                 }
             }
@@ -422,7 +427,8 @@ namespace events
 
         static void WriteError(string text)
         {
-            Console.Error.Write(text.Pastel(EventColors.lighter_grey));
+            text = text.Pastel(EventColors.lighter_grey);
+            Console.Error.Write(Console.IsErrorRedirected ? text.Plain() : text);
         }
 
         static void WriteErrorLine(string text) { WriteError(text + Environment.NewLine); }

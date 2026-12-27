@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
+    <Description>Checksums and hashes of files or stdin</Description>
     <OutputType>Exe</OutputType>
     <AssemblyName>hash</AssemblyName>
     <RootNamespace>hash</RootNamespace>

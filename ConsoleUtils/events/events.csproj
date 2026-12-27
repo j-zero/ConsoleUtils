@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
+    <Description>Read and export the Windows Event Log</Description>
     <OutputType>Exe</OutputType>
     <AssemblyName>events</AssemblyName>
     <RootNamespace>events</RootNamespace>

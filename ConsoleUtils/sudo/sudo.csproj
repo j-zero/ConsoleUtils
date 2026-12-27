@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
+    <Description>Run a command elevated</Description>
     <OutputType>Exe</OutputType>
     <AssemblyName>sudo</AssemblyName>
     <RootNamespace>sudo</RootNamespace>

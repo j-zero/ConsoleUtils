@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
+    <Description>List and extract archives</Description>
     <OutputType>Exe</OutputType>
     <AssemblyName>unpack</AssemblyName>
     <RootNamespace>unpack</RootNamespace>

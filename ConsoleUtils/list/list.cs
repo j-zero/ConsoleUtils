@@ -72,7 +72,7 @@ namespace list
                 {"full","F", CmdCommandTypes.FLAG, "show all available files and informations"},
 
                 {"group-directories-first", "d", CmdCommandTypes.FLAG, "list directories before other files" },
-                {"only-dirs", "D", CmdCommandTypes.FLAG, "list directories before other files" },
+                {"only-dirs", "D", CmdCommandTypes.FLAG, "list only directories" },
 
                 { "sort", "s", CmdCommandTypes.PARAMETER, new CmdParameters() {
                     { CmdParameterTypes.STRING, "Name" }

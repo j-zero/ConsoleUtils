@@ -38,7 +38,7 @@ namespace chaos
                 { "sort-ignore-case", "S", CmdCommandTypes.FLAG, "sort and ignore case" },
                 { "desc", "d", CmdCommandTypes.FLAG, "sort descendings" },
                 { "to-lower", "l", CmdCommandTypes.FLAG, "output all lines lower case (after uniq & sort)" },
-                { "to-upper", "L", CmdCommandTypes.FLAG, "output all lines uppter case (after uniq & sort)" },
+                { "to-upper", "L", CmdCommandTypes.FLAG, "output all lines upper case (after uniq & sort)" },
                 { "count", "c", CmdCommandTypes.FLAG, "count output lines" },
                 { "shuffle", "", CmdCommandTypes.FLAG, "shuffle lines" },
 

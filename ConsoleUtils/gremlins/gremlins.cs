@@ -42,7 +42,7 @@ namespace gremlins
                 },
 
                 { "head", "h", CmdCommandTypes.FLAG, $"Show first X lines, can be modified with {"--lines".Pastel(color1)}."},
-                { "tail", "t", CmdCommandTypes.FLAG, $"Show first X lines, can be modified with {"--lines".Pastel(color1)}."},
+                { "tail", "t", CmdCommandTypes.FLAG, $"Show last X lines, can be modified with {"--lines".Pastel(color1)}."},
 
                 { "help", "", CmdCommandTypes.FLAG, "Show this help." },
 

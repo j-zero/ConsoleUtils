@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
+    <Description>Clipboard for the console: text, html, rtf, csv, images and files</Description>
     <OutputType>Exe</OutputType>
     <AssemblyName>kb2</AssemblyName>
     <RootNamespace>klemmbrett</RootNamespace>

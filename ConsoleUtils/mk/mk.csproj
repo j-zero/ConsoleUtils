@@ -1,11 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <Description>Create files and directories, or update their time</Description>
     <OutputType>Exe</OutputType>
-    <AssemblyTitle>touch</AssemblyTitle>
-    <Product>touch</Product>
-    <Copyright>Copyright © 2024 j-zero</Copyright>
-    <AssemblyVersion>1.0.0.0</AssemblyVersion>
-    <FileVersion>1.0.0.0</FileVersion>
   </PropertyGroup>
 </Project>

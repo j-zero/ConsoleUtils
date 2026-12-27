@@ -14,9 +14,17 @@
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
     <Deterministic>false</Deterministic>
-    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <!-- the version is set in the code of each project, everything else comes from here and from <Description> in the project -->
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <GenerateAssemblyVersionAttribute>false</GenerateAssemblyVersionAttribute>
+    <GenerateAssemblyFileVersionAttribute>false</GenerateAssemblyFileVersionAttribute>
+    <GenerateAssemblyInformationalVersionAttribute>false</GenerateAssemblyInformationalVersionAttribute>
+    <Company>j-zero and contributors</Company>
+    <Copyright>Copyright © 2022-2026 j-zero and contributors</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/j-zero/ConsoleUtils</RepositoryUrl>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <!-- GenerateAssemblyInfo=false also drops the SupportedOSPlatform attribute of the -windows target frameworks -->
+    <!-- Windows-only calls are intended, the projects that need them target net10.0-windows -->
     <NoWarn>$(NoWarn);CA1416</NoWarn>
   </PropertyGroup>
 

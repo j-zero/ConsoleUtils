@@ -23,18 +23,18 @@ namespace hash
                 { "file", "f", CmdCommandTypes.PARAMETER, new CmdParameters() {
                         { CmdParameterTypes.STRING, null }
                     }, "File" },
-                { "crc16", "", CmdCommandTypes.FLAG, "16-bit CRC hash algorithm" }, // TODO
+                { "crc16", "", CmdCommandTypes.FLAG, "16-bit CRC (not implemented yet)" },
                 { "crc32", "", CmdCommandTypes.FLAG, "32-bit CRC hash algorithm" },
-                { "crc64", "", CmdCommandTypes.FLAG, "64-bit CRC hash algorithm" },
-                { "crc64iso", "", CmdCommandTypes.FLAG, "ISO 3309 compliant 64-bit CRC hash algorithm" },
-                { "crc64ecma", "", CmdCommandTypes.FLAG, "ECMA 182 compliant 64-bit CRC hash algorithm" },
+                { "crc64", "", CmdCommandTypes.FLAG, "64-bit CRC (not implemented yet)" },
+                { "crc64iso", "", CmdCommandTypes.FLAG, "ISO 3309 compliant 64-bit CRC (not implemented yet)" },
+                { "crc64ecma", "", CmdCommandTypes.FLAG, "ECMA 182 compliant 64-bit CRC (not implemented yet)" },
                 //{ "crc32slice8", "", CmdCommandTypes.FLAG, "CRC32 hash" },
                 //{ "crc32slice16", "", CmdCommandTypes.FLAG, "CRC32 hash" },
                 { "elf32", "", CmdCommandTypes.FLAG, "32-bit ELF hash algorithm" },
 
                 { "md5", "", CmdCommandTypes.FLAG, "MD5 hash algorithm" },
-                { "sha1", "", CmdCommandTypes.FLAG, "SHA1 hash algorithm" },
-                { "sha256", "", CmdCommandTypes.FLAG, "SHA256 hash algorithm (default)" },
+                { "sha1", "", CmdCommandTypes.FLAG, "SHA1 hash algorithm (default)" },
+                { "sha256", "", CmdCommandTypes.FLAG, "SHA256 hash algorithm" },
                 { "sha384", "", CmdCommandTypes.FLAG, "SHA384 hash algorithm" },
                 { "sha512", "", CmdCommandTypes.FLAG, "SHA512 hash algorithm" },
             };
@@ -42,7 +42,14 @@ namespace hash
             cmd.DefaultParameter = "file";
             cmd.Parse();
 
-            //string HashAlgo = "SHA256";
+            // these used to print a SHA1 hash without a word
+            foreach (string name in new[] { "crc16", "crc64", "crc64iso", "crc64ecma" })
+                if (cmd.HasFlag(name))
+                {
+                    ConsoleHelper.WriteError($"--{name} is not implemented yet.");
+                    Environment.Exit(1);
+                }
+
             HashAlgorithm HashAlgo = HashAlgorithm.Create("SHA1");
 
             if (cmd.HasFlag("sha1"))

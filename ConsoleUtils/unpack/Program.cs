@@ -27,12 +27,12 @@ namespace unpack
                 { "help", "", CmdCommandTypes.FLAG, "Show this help." },
                 { "verbose", "v", CmdCommandTypes.FLAG, "Verbose output" },
                 { "overwrite", "O", CmdCommandTypes.FLAG, "Overwrite existing files" },
-                { "list", "l", CmdCommandTypes.VERB, "List entry in archive." },
-                { "extract", "x", CmdCommandTypes.VERB, "List entry in archive." },
+                { "list", "l", CmdCommandTypes.VERB, "List the entries of an archive." },
+                { "extract", "x", CmdCommandTypes.VERB, "Extract an archive." },
                 //{ "undo", "u", CmdCommandTypes.VERB, "Remove every file that is in the archive (dangerous)" },
                 { "file", "f", CmdCommandTypes.PARAMETER, new CmdParameters() {
                         { CmdParameterTypes.STRING, null }
-                    }, "Download URL" },
+                    }, "Archive file" },
                 { "outdir", "o", CmdCommandTypes.PARAMETER, new CmdParameters() {
                         { CmdParameterTypes.STRING, "." }
                     }, "Output folder" },

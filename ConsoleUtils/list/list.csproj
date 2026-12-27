@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
+    <Description>List files, similar to ls</Description>
     <OutputType>Exe</OutputType>
     <AssemblyName>list</AssemblyName>
     <RootNamespace>list</RootNamespace>

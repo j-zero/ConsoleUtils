@@ -62,7 +62,7 @@ namespace certy
                     }, "Host" },
                 { "port", "p", CmdCommandTypes.PARAMETER, new CmdParameters() {
                         { CmdParameterTypes.INT, 443 }
-                    }, "Timeout" },
+                    }, "Port (default: 443)" },
                 { "no-proxy", "", CmdCommandTypes.FLAG, new CmdParameters() {
                         { CmdParameterTypes.BOOL, false }
                     }, "Disable proxy" },

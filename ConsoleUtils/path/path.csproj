@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
+    <Description>Print the full path and copy it to the clipboard</Description>
     <OutputType>Exe</OutputType>
     <AssemblyName>path</AssemblyName>
     <RootNamespace>path</RootNamespace>

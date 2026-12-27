@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
+    <Description>List listening TCP ports with their processes</Description>
     <OutputType>Exe</OutputType>
     <AssemblyName>tulpn</AssemblyName>
     <RootNamespace>tulpn</RootNamespace>

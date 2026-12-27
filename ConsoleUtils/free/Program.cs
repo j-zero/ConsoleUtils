@@ -16,24 +16,47 @@ namespace free
         [return: MarshalAs(UnmanagedType.Bool)]
         static extern bool GetPhysicallyInstalledSystemMemory(out long TotalMemoryInKilobytes);
 
+        [StructLayout(LayoutKind.Sequential)]
+        struct MemoryStatus
+        {
+            public uint Length, Load;
+            public ulong TotalPhysical, AvailablePhysical, TotalPageFile, AvailablePageFile, TotalVirtual, AvailableVirtual, AvailableExtendedVirtual;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        static extern bool GlobalMemoryStatusEx(ref MemoryStatus status);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
+
+        /// <summary>The load of all processors in percent, measured for half a second.</summary>
+        static double GetCpuLoad()
+        {
+            if (!GetSystemTimes(out long idle, out long kernel, out long user))
+                throw new Win32Exception();
+            System.Threading.Thread.Sleep(500);
+            if (!GetSystemTimes(out long idle2, out long kernel2, out long user2))
+                throw new Win32Exception();
+            long all = kernel2 - kernel + user2 - user; // the time of the kernel contains the idle time
+            return all <= 0 ? 0 : Math.Clamp(100.0 * (all - (idle2 - idle)) / all, 0, 100);
+        }
+
 
         static int Main(string[] args) => ConsoleHelper.Run(() => { MainCore(args); return 0; });
 
         static void MainCore(string[] args)
         {
-            long memKb;
-            GetPhysicallyInstalledSystemMemory(out memKb);
-            long installedRam = (memKb / 1024);
-            //PerformanceCounter cpuCounter = new PerformanceCounter("Processor", "% Processor Time", "_Total");
-            PerformanceCounter ramCounter = new PerformanceCounter("Memory", "Available MBytes", true);
-            PerformanceCounter cpuCounter = new PerformanceCounter("Processor", "% Processor Time", "_Total");
-            float availableRam = ramCounter.NextValue();
-            float usedRam = installedRam - availableRam;
-            // the first value of a counter is always 0, the load is the difference to a second value a moment later
-            cpuCounter.NextValue();
-            System.Threading.Thread.Sleep(500);
-            Console.WriteLine($"CPU Usage:\t{cpuCounter.NextValue():0.#}%");
-            Console.WriteLine($"RAM Usage:\t{usedRam}/{installedRam}MB, {availableRam}MB free");
+            // not with performance counters: they are missing on some systems
+            var memory = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
+            if (!GlobalMemoryStatusEx(ref memory))
+                throw new Win32Exception();
+            // virtual machines often do not know what is installed
+            long installedRam = GetPhysicallyInstalledSystemMemory(out long memKb) && memKb > 0 ? memKb / 1024 : (long)(memory.TotalPhysical >> 20);
+            long availableRam = (long)(memory.AvailablePhysical >> 20);
+            Console.WriteLine($"CPU Usage:\t{GetCpuLoad():0.#}%");
+            Console.WriteLine($"RAM Usage:\t{installedRam - availableRam}/{installedRam}MB, {availableRam}MB free");
             Console.WriteLine("Drive Usage:");
             DriveInfo[] drives = DriveInfo.GetDrives();
             foreach (DriveInfo drive in drives)

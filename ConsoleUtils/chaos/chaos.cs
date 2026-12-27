@@ -19,7 +19,9 @@ namespace chaos
         static string color1 = "88d4ab";
         static string color2 = "56ab91";
 
-        static void Main(string[] args)
+        static int Main(string[] args) => ConsoleHelper.Run(() => { MainCore(args); return 0; });
+
+        static void MainCore(string[] args)
         {
 
             
@@ -36,7 +38,7 @@ namespace chaos
                 { "uniq-ignore-case", "U", CmdCommandTypes.FLAG, "only uniq strings (ignore case)" },
                 { "sort", "s", CmdCommandTypes.FLAG, false, "sort" },
                 { "sort-ignore-case", "S", CmdCommandTypes.FLAG, "sort and ignore case" },
-                { "desc", "d", CmdCommandTypes.FLAG, "sort descendings" },
+                { "desc", "d", CmdCommandTypes.FLAG, "sort descending" },
                 { "to-lower", "l", CmdCommandTypes.FLAG, "output all lines lower case (after uniq & sort)" },
                 { "to-upper", "L", CmdCommandTypes.FLAG, "output all lines upper case (after uniq & sort)" },
                 { "count", "c", CmdCommandTypes.FLAG, "count output lines" },
@@ -105,42 +107,34 @@ namespace chaos
             Console.InputEncoding = encoding;
             Console.OutputEncoding = encoding;
 
-            if (Console.IsInputRedirected)
+            // a given file comes first: in scripts stdin is often redirected without any data
+            byte[] data = null;
+            if (cmd["file"].StringIsNotNull)
             {
-                Pastel.ConsoleExtensions.Disable();
+                data = File.ReadAllBytes(cmd["file"].String);
+            }
+            else if (Console.IsInputRedirected)
+            {
                 using (Stream s = Console.OpenStandardInput())
+                using (MemoryStream reader = new MemoryStream())
                 {
-                    using (MemoryStream reader = new MemoryStream())
-                    {
-                        s.CopyTo(reader);
-                        lines = encoding.GetString(reader.ToArray()).Split('\n');
-                    }
+                    s.CopyTo(reader);
+                    data = reader.ToArray();
                 }
             }
             else
             {
-                if (cmd["file"].StringIsNotNull)
-                {
-                    string path = cmd["file"].Strings[0];
-
-                    if (!cmd["encoding"].WasUserSet)
-                    {
-                        //encoding = EncodingHelper.GetEncodingFromFile(path);
-                        encoding = defaultEncoding;
-                        if (encoding != Encoding.ASCII && encoding != Encoding.UTF8)
-                            Console.Error.WriteLine($"{"Warning:".Pastel(ColorTheme.OffsetColorHighlight)} files has {encoding.EncodingName} encoding.");
-                    }
-
-                    lines = encoding.GetString(File.ReadAllBytes(path)).Split(new string[] { "\r\n", "\n" },StringSplitOptions.None);
-                    //lines = File.ReadAllText(path, encoding).Split('\n');
-                }
-                else
-                {
-                    ShowLongHelp();
-                    // Exit
-                }
-
+                ShowLongHelp();
+                Exit(0);
             }
+
+            if (Console.IsInputRedirected)
+                Pastel.ConsoleExtensions.Disable();
+
+            string text = encoding.GetString(data).TrimStart('\uFEFF');
+            if (text.EndsWith('\n')) // the end of the last line is not the beginning of another one
+                text = text.Substring(0, text.Length - 1);
+            lines = data.Length == 0 ? new string[0] : text.Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
             result_lines = lines;
 
             bool isSomethingSet = cmd.HasFlag("uniq-ignore-case") || cmd.HasFlag("uniq") || cmd.HasFlag("sort-ignore-case") || cmd.HasFlag("desc") || cmd.HasFlag("count") || cmd.HasFlag("to-lower") || cmd.HasFlag("to-upper") || cmd.HasFlag("shuffle");
@@ -155,24 +149,16 @@ namespace chaos
                 result_lines = result_lines.Distinct().ToArray();
             }
 
-            if (cmd.HasFlag("sort-ignore-case"))
-            {
-                Array.Sort(result_lines, StringComparer.CurrentCultureIgnoreCase);
-            }
-
             if (cmd.HasFlag("shuffle"))
             {
                 result_lines = result_lines.Shuffle().ToArray();
             }
-
-            if (cmd.HasFlag("sort") || !isSomethingSet) // sort if "sort" or nothing else is enabled
+            else if (cmd.HasFlag("sort") || cmd.HasFlag("sort-ignore-case") || cmd.HasFlag("desc") || !isSomethingSet) // sort if nothing else is enabled
             {
-                Array.Sort(result_lines);
+                Array.Sort(result_lines, cmd.HasFlag("sort-ignore-case") ? StringComparer.CurrentCultureIgnoreCase : StringComparer.CurrentCulture);
+                if (cmd.HasFlag("desc"))
+                    Array.Reverse(result_lines);
             }
-
-            // Array.Sort(result_lines, (x, y) => x.Length.CompareTo(y.Length)); // sort by length
-            if (cmd.HasFlag("desc"))
-                result_lines = result_lines.OrderByDescending(c => c).ToArray();
 
             if (cmd.HasFlag("count"))
             {

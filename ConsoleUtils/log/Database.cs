@@ -65,7 +65,7 @@ namespace lognote
             }
             else
             {
-                PrintMessage("No iamge in clipboard.", true);
+                PrintMessage("No image in clipboard.", true);
             }
 
         }
@@ -74,7 +74,7 @@ namespace lognote
 
         public void SaveData(string thema, string text)
         {
-            string msg = linePrefix + text.Replace("\r\n", "\n").Replace("\n", linePrefix + "\n");
+            string msg = linePrefix + text.Replace("\r\n", "\n").Replace("\n", "\n" + linePrefix);
 
             string safeFileName = PathHelper.CleanFileNameFromString(thema + fileExtension);
 

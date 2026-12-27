@@ -20,6 +20,11 @@ namespace file
             if (args.Length > 0)
             {
                 string path = args[0];
+                if (!File.Exists(path) && !Directory.Exists(path))
+                {
+                    Console.Error.WriteLine($"\"{path}\" not found.");
+                    return 1;
+                }
 
                 /*
                 if (isStartedFromExplorer)

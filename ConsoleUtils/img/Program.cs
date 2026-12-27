@@ -19,6 +19,14 @@ namespace img
         {
             
 
+            if (args.Length == 0 || args[0] == "--help")
+            {
+                Console.WriteLine("Usage: img <file>");
+                Environment.Exit(args.Length == 0 ? 1 : 0);
+            }
+            if (!System.IO.File.Exists(args[0]))
+                throw new Exception($"\"{args[0]}\" not found.");
+
             Image image = Image.FromFile(args[0]);
 
             Image image_trans = new Bitmap(image, new Size((int)(image.Width * 2), image.Height)); // console font ratio ~ 2/1
@@ -61,8 +69,8 @@ namespace img
 
             var ratio = Math.Min(ratioX, ratioY);
 
-            var newWidth = (int)(image.Width * ratio);
-            var newHeight = (int)(image.Height * ratio);
+            var newWidth = Math.Max(1, (int)(image.Width * ratio));
+            var newHeight = Math.Max(1, (int)(image.Height * ratio));
 
             var newImage = new Bitmap(newWidth, newHeight);
 

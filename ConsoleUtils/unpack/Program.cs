@@ -63,7 +63,7 @@ namespace unpack
                         catch (Exception ex)
                         {
                             ConsoleHelper.WriteErrorDog(ex.Message);
-                            return;
+                            Exit(1);
                         }
 
                         if (cmd.HasFlag("verbose"))
@@ -89,6 +89,7 @@ namespace unpack
             catch(Exception ex)
             {
                 ConsoleHelper.WriteErrorDog(ex.Message);
+                Exit(1);
             }
             file.Dispose();
             Exit(0);
@@ -156,7 +157,7 @@ namespace unpack
         {
             if (filename == null || !filename.Contains("."))
                 return filename;
-            return filename.Substring(filename.IndexOf("."));
+            return filename.Substring(filename.LastIndexOf("."));
         }
         static void ShowHelp()
         {

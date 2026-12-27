@@ -15,6 +15,13 @@
 
   <ItemGroup>
     <ProjectReference Include="..\cross.core\cross.core.csproj" />
+    <!-- started as programs by ToolTests -->
+    <ProjectReference Include="..\bits\bits.csproj" />
+    <ProjectReference Include="..\chaos\chaos.csproj" />
+    <ProjectReference Include="..\gremlins\gremlins.csproj" />
+    <ProjectReference Include="..\rmline\rmline.csproj" />
+    <ProjectReference Include="..\subnet\subnet.csproj" />
+    <Compile Include="..\rip\FileAndDirectoryFilter.cs" Link="FileAndDirectoryFilter.cs" />
   </ItemGroup>
 
   <ItemGroup>

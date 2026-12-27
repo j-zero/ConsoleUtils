@@ -44,6 +44,7 @@ namespace SevenZipExtractor
 
             this.archive = this.sevenZipHandle.CreateInArchive(Formats.FormatGuidMapping[format]);
             this.archiveStream = new InStreamWrapper(File.OpenRead(archiveFilePath));
+            this.defaultName = Path.GetFileNameWithoutExtension(archiveFilePath);
         }
 
         public ArchiveFile(Stream archiveStream, SevenZipFormat? format = null, string libraryFilePath = null)
@@ -75,11 +76,18 @@ namespace SevenZipExtractor
             this.archiveStream = new InStreamWrapper(archiveStream);
         }
 
+        // formats like gz do not always contain a name
+        private readonly string defaultName = "data";
+
         public void Extract(string outputFolder, bool overwrite = false, EventHandler<ArchiveExtractionProgressEventArgs> progressEventHandler = null)
         {
+            // check everything before the first file is written
+            foreach (Entry entry in Entries)
+                SafePath.Below(outputFolder, entry.FileName ?? this.defaultName);
+
             this.Extract(entry =>
             {
-                string fileName = Path.Combine(outputFolder, entry.FileName);
+                string fileName = SafePath.Below(outputFolder, entry.FileName ?? this.defaultName);
 
                 if (entry.IsFolder)
                 {

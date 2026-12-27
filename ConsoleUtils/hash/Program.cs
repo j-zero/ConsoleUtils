@@ -79,10 +79,6 @@ namespace hash
             else if (cmd.HasFlag("elf32"))
                 HashAlgo = DamienG.Security.Cryptography.Elf32.Create();
 
-            try
-            {
-
-                cmd.Parse();
 
                 // HELP
                 if (cmd.HasFlag("help"))
@@ -90,37 +86,21 @@ namespace hash
                     ShowHelp();
                 }
 
-                if (Console.IsInputRedirected)
+                // a given file comes first: in scripts stdin is often redirected without any data
+                if (cmd["file"].StringIsNotNull)
+                {
+                    Console.WriteLine(CalculateHash(cmd["file"].String, HashAlgo));
+                }
+                else if (Console.IsInputRedirected)
                 {
                     Pastel.ConsoleExtensions.Disable();
                     using (Stream s = Console.OpenStandardInput())
-                    {
-
-                            var hash = HashAlgo.ComputeHash(s);
-                            Console.WriteLine(BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant());
-                    }
+                        Console.WriteLine(BitConverter.ToString(HashAlgo.ComputeHash(s)).Replace("-", "").ToLowerInvariant());
                 }
                 else
                 {
-                    if (cmd["file"].Strings.Length > 0 && cmd["file"].Strings[0] != null)
-                    {
-                        string path = cmd["file"].Strings[0];
-                        string value = CalculateHash(path, HashAlgo);
-                        Console.WriteLine(value);
-                    }
-                    else
-                    {
-                        ShowHelp();
-                        // Exit
-                    }
-
+                    ShowHelp();
                 }
-
-            }
-            catch
-            {
-
-            }
         }
 
         static string CalculateHash(string filename, HashAlgorithm hashAlgorithm)

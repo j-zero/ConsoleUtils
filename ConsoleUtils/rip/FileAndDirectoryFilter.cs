@@ -17,14 +17,18 @@ using System.Linq;
             StringCollection result = new StringCollection();
             foreach (string path in paths)
             {
+                // .NET reads an empty pattern as "*", an empty variable in a script would mean all files
+                if (string.IsNullOrWhiteSpace(path))
+                    throw new ArgumentException("An empty name is not allowed.");
+
 
                 if (File.Exists(path) && mode.HasFlag(FileAndDirectoryMode.Files))
                 {
-                    result.Add(path);
+                    result.Add(Path.GetFullPath(path));
                 }
                 else if (Directory.Exists(path) && mode.HasFlag(FileAndDirectoryMode.Directories))
                 {
-                    result.Add(path);
+                    result.Add(Path.GetFullPath(path));
                 }
                 else
                 {
@@ -70,21 +74,4 @@ using System.Linq;
             }
             return result;
         }
-        private static void foo(string[] args)
-        {
-            List<string> df = new List<string>();
-
-            string[] f = Directory.GetFiles(Environment.CurrentDirectory, args[0]);
-            string[] d = Directory.GetDirectories(Environment.CurrentDirectory, args[0]);
-
-            df.AddRange(f);
-            df.AddRange(d);
-
-
-            foreach (var s in df)
-            {
-                Console.WriteLine(s);
-            }
-        }
-
     }

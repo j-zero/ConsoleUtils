@@ -98,15 +98,15 @@ public class CmdOption
     }
     public long Int
     {
-        get { return Ints.Single(); }
+        get { return Single(Ints); }
     }
     public long Long
     {
-        get { return Longs.Single(); }
+        get { return Single(Longs); }
     }
     public string String
     {
-        get { return Strings.Single(); }
+        get { return Single(Strings); }
     }
     public bool Bool
     {
@@ -114,7 +114,13 @@ public class CmdOption
     }
     public decimal Decimal
     {
-        get { return Decimals.Single(); }
+        get { return Single(Decimals); }
+    }
+    private T Single<T>(T[] values)
+    {
+        if (values.Length != 1)
+            throw new ArgumentException($"Only one value is possible for \"{Name}\".");
+        return values[0];
     }
     public int[] Ints
     {
@@ -193,7 +199,7 @@ public class CmdParser : KeyedCollection<string, CmdOption>
     private string _shortParamPrefix = "-";
     //private string _defaultVerb = "";
 
-    private Queue<string> fifo = new Queue<string>();
+    private LinkedList<string> fifo = new LinkedList<string>();
 
     public string DefaultParameter { get; set; }
     public string DefaultVerb { get; set; }
@@ -274,14 +280,14 @@ public class CmdParser : KeyedCollection<string, CmdOption>
         var Args = SplitCommandLineIntoArguments(Environment.CommandLine, false).Skip(1); // skip assembly
 
         foreach (var arg in Args)
-            fifo.Enqueue(arg);
+            fifo.AddLast(arg);
         
     }
 
     public CmdParser(string[] Args)
     {
         foreach (var arg in Args)
-            fifo.Enqueue(arg);
+            fifo.AddLast(arg);
 
     }
 
@@ -303,12 +309,27 @@ public class CmdParser : KeyedCollection<string, CmdOption>
     string RemoveQuotesIfExists(string Input) {
 
         string result = Input;
-        if (Input[0] == '"' && Input[Input.Length - 1] == '"')
+        if (Input.Length > 1 && Input[0] == '"' && Input[Input.Length - 1] == '"')
         {
             result = result.Remove(0, 1);
             result = result.Remove(result.Length - 1, 1);
         }
         return result;
+    }
+
+    string Dequeue()
+    {
+        string first = fifo.First.Value;
+        fifo.RemoveFirst();
+        return first;
+    }
+
+    /// <summary>A negative number for the default parameter, unless there is an option with this digit (like "-1").</summary>
+    bool IsNumber(string argument)
+    {
+        return argument.Length > 1 && argument[0] == '-' && char.IsDigit(argument[1])
+            && DefaultParameter != null && this.Contains(DefaultParameter)
+            && !this.Any(x => x.ShortName == argument[1].ToString());
     }
 
     public void Parse()
@@ -318,13 +339,20 @@ public class CmdParser : KeyedCollection<string, CmdOption>
         while (fifo.Count > 0)
         {
             counter++;
-            var inputArgument = fifo.Dequeue();
+            var inputArgument = Dequeue();
+
+            if (IsNumber(inputArgument)) // "-5" is a value and not an option
+            {
+                this[DefaultParameter].Values.Add(CmdParameterTypes.STRING, inputArgument);
+                continue;
+            }
 
             if(inputArgument.StartsWith(_shortParamPrefix) && !inputArgument.StartsWith(_longParamPrefix) && (inputArgument.Length - _shortParamPrefix.Length > 1)) // multiple short arguments
             {
                 string p = inputArgument.Substring(_shortParamPrefix.Length,inputArgument.Length - _shortParamPrefix.Length);
-                foreach (char c in p.ToCharArray())
-                    fifo.Enqueue($"{_shortParamPrefix}{c.ToString()}");
+                // in front of the rest: in "-hn 5" the 5 belongs to -n
+                foreach (char c in p.Reverse())
+                    fifo.AddFirst($"{_shortParamPrefix}{c.ToString()}");
 
                 continue;
             }
@@ -402,7 +430,9 @@ public class CmdParser : KeyedCollection<string, CmdOption>
                     //foreach (var p in this[currentArgument].Parameters)
                     {
                         CmdParameter r = new CmdParameter(this[currentArgument].Parameters[i].Type, null);
-                        string f = RemoveQuotesIfExists(fifo.Dequeue());
+                        if (fifo.Count == 0)
+                            throw new ArgumentException($"{name} expects: {expectedParamsString}.");
+                        string f = RemoveQuotesIfExists(Dequeue());
                         if (r.Type == CmdParameterTypes.BOOL)
                         {
                             string low = f.ToLower().Trim();
@@ -462,7 +492,7 @@ public class CmdParser : KeyedCollection<string, CmdOption>
                                 
 
                         }
-                        else if (this[currentArgument].Values.Count == 1)
+                        else if (i < this[currentArgument].Values.Count)
                         {
                             this[currentArgument].Values[i] = r;
                         }

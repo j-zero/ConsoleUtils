@@ -190,42 +190,34 @@ namespace gremlins
                 }
                 Console.OutputEncoding = encoding;
 
-                if (Console.IsInputRedirected)
+                // a given file comes first: in scripts stdin is often redirected without any data
+                byte[] data = null;
+                if (cmd["file"].StringIsNotNull)
                 {
-                    Pastel.ConsoleExtensions.Disable();
+                    data = File.ReadAllBytes(cmd["file"].String);
+                }
+                else if (Console.IsInputRedirected)
+                {
                     using (Stream s = Console.OpenStandardInput())
+                    using (MemoryStream reader = new MemoryStream())
                     {
-                        using (MemoryStream reader = new MemoryStream())
-                        {
-                            s.CopyTo(reader);
-                            lines = encoding.GetString(reader.ToArray()).Split('\n');
-                        }
+                        s.CopyTo(reader);
+                        data = reader.ToArray();
                     }
                 }
                 else
                 {
-                    if (cmd["file"].StringIsNotNull)
-                    {
-                        string path = cmd["file"].Strings[0];
-
-                        if (!cmd["encoding"].WasUserSet)
-                        {
-                            //encoding = EncodingHelper.GetEncodingFromFile(path);
-                            encoding = defaultEncoding;
-                            if (encoding != Encoding.ASCII && encoding != Encoding.UTF8)
-                                Console.Error.WriteLine($"{"Warning:".Pastel(ColorTheme.OffsetColorHighlight)} files has {encoding.EncodingName} encoding.");
-                        }
-
-                        lines = encoding.GetString(File.ReadAllBytes(path)).Split('\n');
-                        //lines = File.ReadAllText(path, encoding).Split('\n');
-                    }
-                    else
-                    {
-                        ShowHelp(); 
-                        // Exit
-                    }
-
+                    ShowHelp();
+                    Exit(0);
                 }
+
+                if (Console.IsInputRedirected)
+                    Pastel.ConsoleExtensions.Disable();
+
+                string text = encoding.GetString(data).TrimStart('\uFEFF');
+                if (text.EndsWith('\n')) // the end of the last line is not the beginning of another one
+                    text = text.Substring(0, text.Length - 1);
+                lines = data.Length == 0 ? new string[0] : text.Split('\n');
 
                 if (cmd["output"].Strings.Length > 0 && cmd["output"].Strings[0] != null)
                 {  // output file
@@ -236,20 +228,10 @@ namespace gremlins
 
                 GremlinDump(lines, (int)offset, (int)length);
             }
-            catch (FileNotFoundException ex)
-            {
-                ConsoleHelper.WriteError(ex.Message);
-            }
-            catch (ArgumentException ex)
-            {
-                ConsoleHelper.WriteError(ex.Message);
-                Exit(255);
-            }
             catch (Exception ex)
             {
                 ConsoleHelper.WriteError(ex.Message);
-                Console.WriteLine(ex.StackTrace);
-                Exit(255);
+                Exit(ex is IOException || ex is UnauthorizedAccessException ? 1 : 255);
             }
 
             Exit(0);

@@ -83,7 +83,7 @@ using System.Globalization;
     */
 
     // based on https://stackoverflow.com/a/14488941
-    public static (string, string) GetHumanReadableSize(Int64 value, int factor = 1024, int decimalPlaces = 1, bool showByteSuffix = false, int mag = -1)
+    public static (string, string) GetHumanReadableSize(decimal value, int factor = 1024, int decimalPlaces = 1, bool showByteSuffix = false, int mag = -1)
     {
         if (decimalPlaces < 0) { throw new ArgumentOutOfRangeException("decimalPlaces"); }
 
@@ -93,9 +93,9 @@ using System.Globalization;
         // mag is 0 for bytes, 1 for KB, 2, for MB, etc.
         
         if(mag == -1)
-            mag = (int)Math.Log(value, factor);
+            mag = (int)Math.Log((double)value, factor);
 
-        double val = value;
+        decimal val = value;
 
         for (int i = 0; i < mag; i++)
             val /= factor;
@@ -151,7 +151,9 @@ using System.Globalization;
 
         // 1L << (mag * 10) == 2 ^ (10 * mag) 
         // [i.e. the number of bytes in the unit corresponding to mag]
-        decimal adjustedSize = (decimal)value / (1 << (mag * 10));
+        decimal adjustedSize = value;
+        for (int i = 0; i < mag; i++) // a shift by (mag * 10) is only right for 1024 and overflows from 1T on
+            adjustedSize /= factor;
 
         // make adjustment when the value is large enough that
         // it would round up to 1000 or more

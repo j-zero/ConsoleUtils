@@ -127,7 +127,8 @@ public static class CredentialManager
         else
         {
             int lastError = Marshal.GetLastWin32Error();
-            throw new Win32Exception(lastError);
+            if (lastError != 1168) // ERROR_NOT_FOUND: nothing is saved yet
+                throw new Win32Exception(lastError);
         }
 
         return result;

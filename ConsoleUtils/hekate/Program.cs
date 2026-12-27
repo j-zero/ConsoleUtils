@@ -14,7 +14,9 @@ namespace hekate
         static Encoding stringEncoding = Encoding.Unicode;
 
 
-        static void Main(string[] args)
+        static int Main(string[] args) => ConsoleHelper.Run(() => { MainCore(args); return 0; });
+
+        static void MainCore(string[] args)
         {
             cmd = new CmdParser(args)
             {
@@ -31,9 +33,6 @@ namespace hekate
                 { "password-hex", "h", CmdCommandTypes.PARAMETER, new CmdParameters() {
                         { CmdParameterTypes.STRING, null }
                     }, "Credential password hex-string" },
-                { "file", "f", CmdCommandTypes.PARAMETER, new CmdParameters() {
-                        { CmdParameterTypes.STRING, null }
-                    }, "Filename for dump/input" },
                 { "read", "", CmdCommandTypes.VERB, "Read credentials" },
                 { "write", "", CmdCommandTypes.VERB, "Write credentials" },
                 { "list", "", CmdCommandTypes.VERB, "List all credentials" },
@@ -90,6 +89,11 @@ namespace hekate
                 if (cmd["user"].WasUserSet)
                     username = cmd["user"].String;
                 byte[] password = null;
+                if (!cmd["password"].WasUserSet && !cmd["password-hex"].WasUserSet)
+                {
+                    ConsoleHelper.WriteError("A password is missing, use --password or --password-hex.");
+                    Exit(1);
+                }
                 if (cmd["password"].WasUserSet)
                     password = stringEncoding.GetBytes(cmd["password"].String);
                 else if (cmd["password-hex"].WasUserSet)
@@ -99,7 +103,7 @@ namespace hekate
                 int result = CredentialManager.WriteCredential(name, username, password, CredentialManager.CredentialPersistence.Enterprise);
                 if (result == 0)
                 {
-                    Console.WriteLine($"Succes!");
+                    Console.WriteLine($"Success!");
                     var cre = CredentialManager.ReadCredential(name);
                     DumpCred(cre);
                 }
@@ -111,14 +115,18 @@ namespace hekate
                 if (!DumpCred(cre,!cmd.HasFlag("string")))
                 {
                     ConsoleHelper.WriteError($"Credential \"{name}\" not found.");
+                    Exit(1);
                 }
             }
             else if (cmd.HasVerb("delete"))
             {
                 if (CredentialManager.DeleteCredential(name))
-                    Console.Write($"Credentials \"{name.Pastel(ColorTheme.Default1)}\" deleted successful!");
+                    Console.WriteLine($"Credentials \"{name.Pastel(ColorTheme.Default1)}\" deleted successful!");
                 else
-                    ConsoleHelper.WriteError($"Cannot delete credentials \"{name.Pastel(ColorTheme.Default1)}\"");
+                {
+                        ConsoleHelper.WriteError($"Cannot delete credentials \"{name.Pastel(ColorTheme.Default1)}\"");
+                    Exit(1);
+                }
 
             }
             else
@@ -149,8 +157,17 @@ namespace hekate
                     Console.WriteLine($"<{"null".Pastel(ColorTheme.Default1)}>");
             }
             else
-                Console.WriteLine(Encoding.UTF8.GetString(cre.RawPassword));
+                Console.WriteLine(PasswordToString(cre.RawPassword));
             return true;
+        }
+
+        /// <summary>Windows and "hekate write" save UTF-16, some programs UTF-8. UTF-16 has zero bytes or is not valid UTF-8.</summary>
+        static string PasswordToString(byte[] password)
+        {
+            if (password.Length % 2 == 0 && password.Contains((byte)0))
+                return Encoding.Unicode.GetString(password);
+            try { return new UTF8Encoding(false, true).GetString(password); }
+            catch (DecoderFallbackException) { return Encoding.Unicode.GetString(password); }
         }
 
         static void ShowVersion()

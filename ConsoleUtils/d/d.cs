@@ -12,7 +12,7 @@ namespace d
 
         static void Main(string[] args)
         {
-            string WeekOfYear = CultureInfo.InvariantCulture.Calendar.GetWeekOfYear(DateTime.Now, CalendarWeekRule.FirstFourDayWeek, DayOfWeek.Monday).ToString();
+            string WeekOfYear = ISOWeek.GetWeekOfYear(DateTime.Now).ToString();
             string DayOfYear = CultureInfo.InvariantCulture.Calendar.GetDayOfYear(DateTime.Now).ToString();
             var TimeZone = TZNames.GetAbbreviationsForTimeZone(TimeZoneInfo.Local.Id, "de-DE");
             var TimeZoneName = TimeZoneInfo.Local.IsDaylightSavingTime(DateTime.Now) ? TimeZone.Daylight : TimeZone.Standard;
@@ -71,6 +71,7 @@ namespace d
                     currentDay = currentDay.AddDays(1);
                 }
             }
+            Console.WriteLine();
             
         }
     }

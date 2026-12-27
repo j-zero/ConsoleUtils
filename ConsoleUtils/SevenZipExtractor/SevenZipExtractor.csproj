@@ -22,6 +22,10 @@
   </PropertyGroup>
 
 	<ItemGroup>
+		<ProjectReference Include="..\cross.core\cross.core.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<None Include="$(MSBuildThisFileDirectory)x64\7z.dll">
 			<PackagePath>build\x64\</PackagePath>
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
 namespace tulpn
@@ -151,6 +152,47 @@ namespace tulpn
                 Marshal.FreeHGlobal(buffTable);
             }
             return tTable;
+        }
+
+        /// <summary>The listening TCP ports of IPv4 and IPv6.</summary>
+        public static List<(string Address, int Port, int Pid)> GetListeners()
+        {
+            var result = new List<(string, int, int)>();
+            foreach (var row in GetAllTcpConnections())
+                if (row.state == TCP_STATE.MIB_TCP_STATE_LISTEN)
+                    result.Add((row.LocalIP, row.LocalPort, row.owningPid));
+
+            const int AF_INET6 = 23;
+            int size = 0;
+            uint ret = GetExtendedTcpTable(IntPtr.Zero, ref size, true, AF_INET6, TCP_TABLE_CLASS.TCP_TABLE_OWNER_PID_LISTENER, 0);
+            if (ret != 0 && ret != 122) // no IPv6
+                return result;
+
+            size += 4096; // new ports since the first call
+            IntPtr buffer = Marshal.AllocHGlobal(size);
+            try
+            {
+                ret = GetExtendedTcpTable(buffer, ref size, true, AF_INET6, TCP_TABLE_CLASS.TCP_TABLE_OWNER_PID_LISTENER, 0);
+                if (ret != 0)
+                    throw new System.ComponentModel.Win32Exception((int)ret);
+
+                // MIB_TCP6ROW_OWNER_PID: address[16], scope, port, remote address[16], scope, port, state, pid
+                const int rowSize = 56;
+                int count = Marshal.ReadInt32(buffer);
+                for (int i = 0; i < count; i++)
+                {
+                    int offset = 4 + i * rowSize;
+                    byte[] address = new byte[16];
+                    Marshal.Copy(buffer + offset, address, 0, 16);
+                    int port = (Marshal.ReadByte(buffer, offset + 20) << 8) | Marshal.ReadByte(buffer, offset + 21);
+                    result.Add(($"[{new System.Net.IPAddress(address)}]", port, Marshal.ReadInt32(buffer, offset + 52)));
+                }
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
+            }
+            return result;
         }
     }
 }

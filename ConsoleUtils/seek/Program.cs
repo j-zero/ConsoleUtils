@@ -44,15 +44,20 @@ namespace seek
                 {
                     int foundFilesCount = Seek(cmd["pattern"].String, cmd["directory"].String, cmd.HasFlag("recursive"));
                     if (foundFilesCount < 1)
+                        {
                         ConsoleHelper.WriteError($"No files found matching \"{cmd["pattern"].String.Pastel(ColorTheme.Text)}\"");
+                        Environment.ExitCode = 1;
+                    }
                 }
                 else
                 {
                     ShowHelp();
                 }
             }
-            catch {
-
+            catch (Exception ex)
+            {
+                ConsoleHelper.WriteError(ex.Message);
+                Environment.Exit(1);
             }
         }
 
@@ -60,7 +65,9 @@ namespace seek
         {
             var connection = new OleDbConnection(@"Provider=Search.CollatorDSO;Extended Properties=""Application=Windows""");
 
-            needle = needle.Replace("*", "%");
+            // [ and _ have a meaning in LIKE, a quote would end the text
+            needle = needle.Replace("[", "[[]").Replace("_", "[_]").Replace("*", "%").Replace("?", "_").Replace("'", "''");
+            haystack = System.IO.Path.GetFullPath(haystack).TrimEnd('\\').Replace("'", "''");
             string scope = recursive ? "scope" : "directory";
 
 
@@ -109,7 +116,7 @@ namespace seek
         static void ShowHelp()
         {
             ShowVersion();
-            Console.WriteLine($"Usage: {AppDomain.CurrentDomain.FriendlyName.Pastel(color1)} [{"Options".Pastel(color2)}] {{\"file\"|{"-i".Pastel(color2)} \"input string\"}}");
+            Console.WriteLine($"Usage: {AppDomain.CurrentDomain.FriendlyName.Pastel(color1)} [{"Options".Pastel(color2)}] {"pattern".Pastel(color2)}");
             Console.WriteLine($"\n{"Options".Pastel(color2)}:");
             foreach (CmdOption c in cmd.OrderBy(x => x.Name))
             {

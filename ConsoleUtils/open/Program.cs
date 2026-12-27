@@ -4,31 +4,13 @@ using System.IO;
 
 static class Program
 {
-    // raw command line without the program name (.NET: GetCommandLineArgs()[0] is the dll, not the exe)
-    static string GetRawArguments()
-    {
-        string cl = Environment.CommandLine;
-        string rest;
-        if (cl.StartsWith("\""))
-        {
-            int end = cl.IndexOf('"', 1);
-            rest = end >= 0 ? cl.Substring(end + 1) : "";
-        }
-        else
-        {
-            int sp = cl.IndexOf(' ');
-            rest = sp >= 0 ? cl.Substring(sp + 1) : "";
-        }
-        return rest.TrimStart();
-    }
-
     [STAThread]
     static void Main(string[] args)
     {
         bool openWith = false;
 
         if (args.Length > 0) {
-            var f = GetRawArguments();
+            var f = string.Join(" ", args); // a path with spaces works with and without quotes
 
             if (f.StartsWith("-w ")) // open With
             {
@@ -55,6 +37,12 @@ static class Program
                     // File not found
                     if (ex.NativeErrorCode == 0x02) //https://docs.microsoft.com/en-us/openspecs/windows_protocols/ms-erref/18d8fbe8-a967-4f1c-ae50-99ca8e491d2d
                     {
+                        if (Console.IsInputRedirected)
+                        {
+                            Console.Error.WriteLine($"\"{f}\" not found.");
+                            Environment.Exit(1);
+                        }
+
                         Console.Write($"\"{f}\" not found, create? [y/N] ");
                         ConsoleKey response = Console.ReadKey(false).Key;
                         Console.WriteLine();
@@ -84,7 +72,8 @@ static class Program
                     }
                     else
                     {
-                        Console.Write($"Error: {ex.Message}");
+                        Console.Error.WriteLine($"Error: {ex.Message}");
+                        Environment.Exit(1);
                     }
                 }
             }

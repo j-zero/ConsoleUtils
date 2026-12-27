@@ -1,6 +1,7 @@
 ﻿using Pastel;
 using System;
 using System.ComponentModel;
+using System.Formats.Asn1;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -97,25 +98,29 @@ namespace certy
 
                 Task.Run(async () =>
                 {
-                    await ShowHTTPCertificate(host);
+                    await ShowHTTPCertificate(host, cmd["port"].WasUserSet ? port : (int?)null);
                 }).GetAwaiter().GetResult();
                 //await task;
             }
             else if (cmd["protocol"].String == "smtp")
             {
-                ShowSMTPCertificate(host, port);
+                // 465 speaks TLS from the beginning, all others have to be asked for it
+                int smtpPort = cmd["port"].WasUserSet ? port : 25;
+                ShowTCPCertificate(host, smtpPort, timeout, smtpPort == 465 ? null : StartTls);
             }
             else if (cmd["protocol"].String == "tcp" || cmd["protocol"].String == "ssl")
             {
                 ShowTCPCertificate(host, port, timeout);
-                if (_failed != 0)
-                    Exit(_failed);
             }
             else
             {
                 ConsoleHelper.WriteError($"Unknown protocol: {cmd["protocol"].String}");
                 Exit(1);
             }
+
+            if (_failed != 0)
+                Exit(_failed);
+
             /*
             TcpClient client = new TcpClient(host, port);
 
@@ -158,36 +163,51 @@ namespace certy
             Environment.Exit(exitCode);
         }
 
-        static void ShowSMTPCertificate(string host, int port, int timeout = 2000)
+        /// <summary>Asks a mail server for TLS. No mail is sent, the connection ends after the certificate.</summary>
+        static void StartTls(NetworkStream stream)
         {
-            System.Net.ServicePointManager.ServerCertificateValidationCallback = new System.Net.Security.RemoteCertificateValidationCallback(ValidateServerCertificate);
-            using (System.Net.Mail.SmtpClient S = new System.Net.Mail.SmtpClient(host,port))
+            ReadReply(stream, "220");
+            Send(stream, "EHLO localhost");
+            if (!ReadReply(stream, "250").Contains("STARTTLS", StringComparison.OrdinalIgnoreCase))
+                throw new Exception("The mail server does not offer STARTTLS.");
+            Send(stream, "STARTTLS");
+            ReadReply(stream, "220");
+        }
+
+        static void Send(NetworkStream stream, string line) => stream.Write(Encoding.ASCII.GetBytes(line + "\r\n"));
+
+        /// <summary>Reads byte by byte, everything behind the reply already belongs to TLS.</summary>
+        static string ReadReply(NetworkStream stream, string expected)
+        {
+            var reply = new StringBuilder();
+            var line = new StringBuilder();
+            while (reply.Length < 65536)
             {
-                S.EnableSsl = true;
-                using (System.Net.Mail.MailMessage M = new System.Net.Mail.MailMessage("test@example.com", "test@example.com", "Test", "Test"))
+                int b = stream.ReadByte();
+                if (b < 0)
+                    throw new Exception("The mail server closed the connection.");
+                if (b != '\n')
                 {
-                    try
-                    {
-                        S.Send(M);
-                    }
-                    catch (System.Net.Mail.SmtpException sex)
-                    {
-                        return;
-                    }
-                    catch (Exception ex)
-                    {
-                        ConsoleHelper.WriteError(ex.GetType().ToString());
-                        ConsoleHelper.WriteError(ex);
-                        if (ex.InnerException != null)
-                            ConsoleHelper.WriteError(ex.InnerException);
-                    }
+                    line.Append((char)b);
+                    if (line.Length > 4096)
+                        break;
+                    continue;
                 }
+                string text = line.ToString().TrimEnd('\r');
+                line.Clear();
+                reply.AppendLine(text);
+                if (text.Length > 3 && text[3] == '-') // more lines follow
+                    continue;
+                if (!text.StartsWith(expected))
+                    throw new Exception($"Unexpected answer of the mail server: {text}");
+                return reply.ToString();
             }
+            throw new Exception("The answer of the mail server is too long.");
         }
 
         static int _failed = 0; // exit code 1 if a connection or a certificate could not be read
 
-        static void ShowTCPCertificate(string host, int port, int timeout = 2000)
+        static void ShowTCPCertificate(string host, int port, int timeout = 2000, Action<NetworkStream> beforeTls = null)
         {
             TcpClient client = new TcpClient();
 
@@ -195,7 +215,8 @@ namespace certy
             {
                 if (client.ConnectAsync(host, port).Wait(timeout)) // 2000ms timeout
                 {
-                    //Console.WriteLine("Foobar!");
+                    client.ReceiveTimeout = client.SendTimeout = 10000;
+                    beforeTls?.Invoke(client.GetStream());
                     using (SslStream sslStream = new SslStream(client.GetStream(), false, new RemoteCertificateValidationCallback(ValidateServerCertificate), null,EncryptionPolicy.RequireEncryption))
                     {
                         
@@ -211,7 +232,7 @@ namespace certy
                             ConsoleHelper.WriteError(ex);
                             if (ex.InnerException != null)
                                 ConsoleHelper.WriteError(ex.InnerException);
-                            Console.WriteLine(ConsoleHelper.VarDump(sslStream));
+                            _failed = 1;
                         }
                     }
                 }
@@ -236,12 +257,14 @@ namespace certy
         }
 
 
-        static async Task ShowHTTPCertificate(string URL)
+        static async Task ShowHTTPCertificate(string URL, int? port)
         {
-            string EndPoint = URL;
-
-            if (!URL.StartsWith("https://"))
-                EndPoint = "https://" + URL;
+            var builder = new UriBuilder(URL.Contains("://") ? URL : "https://" + URL);
+            if (builder.Scheme != "https")
+                throw new Exception($"Only https has a certificate, not {builder.Scheme}.");
+            if (port.HasValue)
+                builder.Port = port.Value;
+            Uri EndPoint = builder.Uri;
 
             //HttpWebRequest httpWReq = (HttpWebRequest)WebRequest.Create(EndPoint);
             //var p = WebRequest.DefaultWebProxy;
@@ -261,13 +284,14 @@ namespace certy
             };
 
             handler.ServerCertificateCustomValidationCallback = ValidateServerCertificate;
-            HttpClient client = new HttpClient(handler);
+            HttpClient client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(15) };
             try
             {
                 HttpResponseMessage response = await client.GetAsync(EndPoint);
             }
-            catch (HttpRequestException ex)
+            catch (Exception ex) when (ex is HttpRequestException || ex is TaskCanceledException)
             {
+                _failed = 1;
                 ConsoleHelper.WriteError(ex);
                 if (ex.InnerException != null)
                     ConsoleHelper.WriteError(ex.InnerException);
@@ -595,45 +619,23 @@ namespace certy
         static List<SAN> ParseSubjectAltName(byte[] rawData)
         {
             List<SAN> result = new List<SAN>();
-            SANType sanType = SANType.otherName;
-            string sanValue = null;
-            byte[] arr = null;
-            int i = 2;
-
-            while (i < rawData.Length)
+            // SEQUENCE OF GeneralName, the tag number is the type
+            var names = new AsnReader(rawData, AsnEncodingRules.DER).ReadSequence();
+            while (names.HasData)
             {
-                byte b = rawData[i];
-                if (((b >> 4) & 0xF) == 8) // first value
-                {
-                    sanType = (SANType)(b & 0xF);
-                    i++;
-                    int lenth = rawData[i];
-                    arr = new byte[lenth];
-                    for (int j = 0; j < lenth; j++)
-                    {
-                        i++;
-                        arr[j] = rawData[i];
-                    }
+                var tag = names.PeekTag();
+                var sanType = (SANType)tag.TagValue;
+                byte[] content = names.PeekContentBytes().ToArray();
+                names.ReadEncodedValue();
 
-                    if (sanType == SANType.dNSName || sanType == SANType.rfc822Name || sanType == SANType.uniformResourceIdentifier)
-                    {
-                        sanValue = Encoding.ASCII.GetString(arr);
-                    }
-                    else if (sanType == SANType.IPAddress)
-                    {
-                        sanValue = arr[0].ToString() + "." + arr[1].ToString() + "." + arr[2].ToString() + "." + arr[3].ToString();
-                    }
-                    else
-                    {
-                        sanValue = Encoding.ASCII.GetString(arr); // ?? 
-                    }
-                    result.Add(new SAN(sanType, sanValue));
-                }
+                string sanValue;
+                if (sanType == SANType.IPAddress && (content.Length == 4 || content.Length == 16))
+                    sanValue = new IPAddress(content).ToString();
+                else if (sanType == SANType.dNSName || sanType == SANType.rfc822Name || sanType == SANType.uniformResourceIdentifier)
+                    sanValue = Encoding.ASCII.GetString(content);
                 else
-                {
-                    i++;    // next byte
-                }
-
+                    sanValue = Convert.ToHexString(content).ToLower();
+                result.Add(new SAN(sanType, sanValue));
             }
             return result;
         }

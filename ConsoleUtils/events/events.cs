@@ -66,14 +66,14 @@ namespace events
                 { "channel", "c", CmdCommandTypes.MULTIPE_PARAMETER, new CmdParameters() {
                         { CmdParameterTypes.STRING, null }
                     }, $"Channel(s) to open (Default: All; E.g: \"{"Application".Pastel(color2)}\", \"{"System".Pastel(color2)}\", \"{"Security".Pastel(color2)}\")" },
-                { "file", "f", CmdCommandTypes.MULTIPE_PARAMETER, new CmdParameters() {
+                { "file", "f", CmdCommandTypes.PARAMETER, new CmdParameters() {
                         { CmdParameterTypes.STRING, GetTempLogFile() }
-                    }, "File to write logs)" },
+                    }, "File to write the log into (Default: a new file in the temp directory)" },
 
                 { "disable-logging", "L", CmdCommandTypes.FLAG, "Disable logging into file" }
             };
 
-            cmd.DefaultParameter = "start";
+            cmd.DefaultParameter = "channel";
             cmd.Parse();
 
             if (cmd.HasFlag("help"))
@@ -103,7 +103,7 @@ namespace events
                 var filePath = cmd["file"].String;
                 full_log_path = Path.GetFullPath(filePath);
                 if(!File.Exists(full_log_path))
-                    File.Create(full_log_path);
+                    File.Create(full_log_path).Dispose(); // an open file could not be written to
 
                 else
                 {
@@ -125,15 +125,6 @@ namespace events
                 WriteErrorLine("[" + "!".Pastel(EventColors.purple) + "] " + $"Logging to \"{filePath}\"");
             }
             
-            string parrentProcess = windows.core.ParentProcessUtilities.GetParentProcess().ProcessName;
-            //Console.WriteLine(parrentProcess);
-
-            if (System.Diagnostics.Debugger.IsAttached || parrentProcess.ToLower().Contains("explorer")) // is debugger attached or started by double-click/file-drag
-            {
-                //Console.WriteLine("\nPress any key to exit.");
-                //Console.ReadKey();
-            }
-
             WriteError("[" + "!".Pastel(EventColors.purple) + "] " + $"Attaching to eventlog channels ... ");
             //Console.Error.Write("Getting logs  ... ");
             LoadEventLogs(cmd["channel"].Strings, cmd["query"].String);
@@ -141,6 +132,9 @@ namespace events
             WriteErrorLine("[" + "!".Pastel(EventColors.purple) + "] " + $"Logging started: {DateTime.Now.ToString("yyyy-MM-dd HH\\:mm\\:ss.fff", CultureInfo.InvariantCulture).Pastel(EventColors.cyan)}\n");
 
             running = true;
+
+            if (Console.IsInputRedirected) // no keys, runs until it is stopped
+                System.Threading.Thread.Sleep(System.Threading.Timeout.Infinite);
 
             while (!ask_to_close)
             {
@@ -334,7 +328,7 @@ namespace events
                 var time = e.EventRecord.TimeCreated.Value.ToString("yyyy-MM-dd HH\\:mm\\:ss.fff", CultureInfo.InvariantCulture);
                 var source = e.EventRecord.ProviderName;
 
-                var user = e.EventRecord.UserId != null ? e.EventRecord.UserId.Translate(typeof(System.Security.Principal.NTAccount)).ToString() : "<null>";
+                var user = GetUserName(e.EventRecord.UserId);
 
                 //string account = new System.Security.Principal.SecurityIdentifier(sid)
                 var pid = e.EventRecord.ProcessId.ToString();
@@ -379,7 +373,7 @@ namespace events
                 
                 WriteLine($"{time.Pastel(EventColors.cyan)}, {hostname}, {levelText.Pastel(levelColor)}, {logname.Pastel(EventColors.fg)}:{source.Pastel(EventColors.fg)} (Pid: {pid}), Event-ID: {id.Pastel(EventColors.fg)}, User: {user.Pastel(EventColors.fg)}:".Pastel(EventColors.lighter_grey));
                 WriteLine($"{description.Pastel(EventColors.light_grey)}\n");
-                if (cmd.HasFlag("file") && cmd["file"].StringIsNotNull)
+                if (full_log_path != null)
                 {
                     if (cmd.HasFlag("xml"))
                     {
@@ -405,6 +399,15 @@ namespace events
                 WriteErrorLine($"{ex.StackTrace.Pastel(EventColors.grey)}");
             }
 
+        }
+
+        /// <summary>The account name, or the SID if the account does not exist any more.</summary>
+        static string GetUserName(System.Security.Principal.SecurityIdentifier sid)
+        {
+            if (sid == null)
+                return "<null>";
+            try { return sid.Translate(typeof(System.Security.Principal.NTAccount)).ToString(); }
+            catch (System.Security.Principal.IdentityNotMappedException) { return sid.ToString(); }
         }
 
         static void Write(string text)

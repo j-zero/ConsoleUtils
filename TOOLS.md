@@ -35,7 +35,7 @@ Shows the TLS certificate of a host: names, issuer, key, validity. *Platform: an
 |---|---|
 | `-h`, `--host <name>` | host, can be given without the option |
 | `-p`, `--port <n>` | port, 443 if missing |
-| `-P`, `--protocol <name>` | `tcp`/`ssl` (default), `http` or `smtp` |
+| `-P`, `--protocol <name>` | `tcp`/`ssl` (default), `http` or `smtp` (STARTTLS, port 25 if missing, no mail is sent) |
 | `-c`, `--chain` | the whole chain |
 | `-e`, `--extended` | all extensions |
 | `--pem` | only the certificate in PEM format |
@@ -69,7 +69,7 @@ Keeps the display on until Enter is pressed, or the computer from sleeping while
 |---|---|
 | `-s`, `--start <command> [arguments]` | stay awake while the command runs |
 | `--awake` | prevent idling (default) |
-| `--no-sleep` | prevent only sleeping |
+| `--no-sleep` | prevent only sleeping, the display may turn off |
 | `--topmost`, `--no-topmost` | keep the window in front or not |
 | `--use-shell-execute` | start the command through the shell |
 
@@ -151,15 +151,13 @@ Opens a Google search in the browser. The words can also come from stdin. *Platf
 
     google some words
 
-Special characters such as `&` and `#` do not work yet.
-
 ## gremlins
 
 Finds strange and invisible characters in text files, such as zero-width characters or spaces at the end of a line. *Platform: any*
 
     gremlins file.txt
     gremlins --all --hex file.txt
-    gremlins --remove-cr --trim-end -o clean.txt file.txt
+    gremlins --all --plain --remove-cr --trim-end -o clean.txt file.txt
 
 | Option | Meaning |
 |---|---|

@@ -7,10 +7,6 @@ namespace events
 {
     internal class Loader
     {
-        static void Main(string[] args)
-        {
-            events.MainCore(args);
-            Console.ReadLine();
-        }
+        static int Main(string[] args) => ConsoleHelper.Run(() => { events.MainCore(args); return 0; });
     }
 }

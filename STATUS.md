@@ -11,19 +11,19 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 |---|:---:|---|
 | `wiki` | 🔴 | stub, prints "Hello, Wiki!" |
 | `ed` | 🔴 | parked: works as a pager, meant to become a simple console text editor |
-| `hash` | 🟡 | `--crc16` and `--crc64` not implemented, `-f` ignored when stdin is redirected |
-| `sudo` | 🟡 | elevated start works, no-argument mode drops the parent's arguments |
+| `hash` | 🟡 | `--crc16` and `--crc64` not implemented |
+| `sudo` | 🟡 | works, does not wait and does not return the exit code |
 | `tulpn` | 🟡 | TCP listeners only |
 | `unpack` | 🟡 | list/extract works, no progress, no password option |
 | `download` | 🟡 | works (with progress), no stdout mode, no resume |
 | `img` | 🟡 | works for images, no usage text, no size options |
-| `bits` | 🟡 | works, SI prefixes missing |
+| `bits` | 🟡 | works, hex/octal/binary up to 64 bit |
 | `certy` | 🟡 | works, no `--timeout`/`--sni` options |
-| `seek` | 🟡 | works, swallows all errors, query built by string concatenation |
+| `seek` | 🟡 | works, needs the Windows Search index |
 | `log` | 🟡 | works, error handling missing, small command set |
-| `google` | 🟡 | works, search term is not URL-encoded |
-| `mk`, `path`, `open` | 🟡 | work, but treat the whole command line as one path |
-| `events` | 🟡 | works, pauses on exit, some parts experimental |
+| `google` | 🟡 | works, only Google |
+| `mk`, `path`, `open` | 🟡 | work, take only one path |
+| `events` | 🟡 | works, some parts experimental |
 | `hexe` | 🟡 | very complete, open feature list in the code |
 | `kb` | 🟡 | working clipboard tool, one TODO |
 | `gremlins`, `chaos`, `coffee`, `d`, `file`, `free`, `list`, `hekate`, `subnet`, `rmline`, `rip`, `kb2`, `consoleutils.update` | 🟢 | finished |
@@ -48,14 +48,13 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 
 ### `hash`
 * `--crc16` and `--crc64`, `--crc64iso`, `--crc64ecma` have no implementation and end with an error (they used to print a SHA1 hash).
-* If stdin is redirected, stdin is hashed and the `-f file` argument is ignored.
-* **To do:** implement CRC16 and CRC64 or remove the options, give `--file` priority over stdin, add `--all`/several algorithms at once, `-c` check mode would be natural.
+* **To do:** implement CRC16 and CRC64 or remove the options, add `--all`/several algorithms at once, `-c` check mode would be natural.
 
 ### `sudo`
 * Starts a program with the `runas` verb – works.
-* With no arguments it tries to re-run the parent process' command line elevated, but the parameters are taken from `args` (empty) instead of the parsed command line, so the parent's arguments are lost.
+* With no arguments it starts the command line of the parent process elevated.
 * `GetSystem()` (impersonating the `winlogon` token) is never called; `IsAdministrator()` is only used by it.
-* **To do:** fix the no-argument mode, remove dead code, return the child's exit code (`UseShellExecute` + `runas` makes that hard – consider `-w`/wait), usage text.
+* **To do:** remove dead code, return the child's exit code (`UseShellExecute` + `runas` makes that hard – consider `-w`/wait).
 
 ### `tulpn`
 * Lists listening **TCP** ports with the command line of the owning process.
@@ -64,8 +63,8 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 
 ### `unpack`
 * Lists and extracts archives through `7z.dll`.
-* **Rough edges:** progress percentage is a `todo`; `GetExtension` cuts at the *first* dot (`a.tar.gz` → `.tar.gz`, colors wrong for `my.file.txt`); unknown or missing archives now give a one-line error; no password option (encrypted archives fail), no "extract single file", no `create`.
-* **To do:** fix the extension, progress bar, `--password`, `--include` pattern.
+* **Rough edges:** progress percentage is a `todo`; unknown or missing archives now give a one-line error; no password option (encrypted archives fail), no "extract single file", no `create`.
+* **To do:** progress bar, `--password`, `--include` pattern.
 
 ### `download`
 * HTTP download with proxy/timeout/header options.
@@ -78,8 +77,8 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 * **To do:** usage text, `--width/--height`, consider `ImageSharp` to become cross-platform.
 
 ### `bits`
-* Converts numbers/bits. The source has `TODO SI niut prefixes`.
-* **To do:** SI/IEC prefix handling, a clear message for empty input.
+* Converts numbers/bits. Exact up to 28 digits.
+* **To do:** nothing urgent.
 
 ### `certy`
 * Shows TLS certificate, chain and PEM of `host:port`.
@@ -88,29 +87,26 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 
 ### `seek`
 * Searches the Windows Search index (`SystemIndex` through OleDb).
-* **Problems:** the whole `Main` is wrapped in an empty `catch {}` – errors vanish silently; the SQL query is built by string concatenation (a `'` in the search term or directory breaks it); no default directory handling; commented-out alternatives for folder-only search.
-* **To do:** parameterise/escape the query, report errors, add `--dirs-only`, default to the current directory, fall back to a normal file system search if the index is off.
+* **To do:** add `--dirs-only`, default to the current directory, fall back to a normal file system search if the index is off.
 
 ### `log` (lognote)
 * Interactive note taking with themes, history, auto-completion and clipboard/image import.
-* **Problem:** notes are saved in lower case (`ParseLine` keeps only `line.ToLower()`).
 * **Missing:** four `todo error handling` markers (file writes); startup argument handling is commented out (`ParseLine(f)`), so it cannot be used as `log "my note"`; few commands (`:open`, `:image`, `:clear`, `:list`, `:quit`); no search, no export.
 * **To do:** one-shot mode with arguments, error handling, `:search`/`:export`.
 
 ### `google`
 * Opens a Google search in the browser.
-* **Problem:** the search term is joined with `+` but not URL-encoded (`&`, `#`, `%`, umlauts break it). Hard-wired to Google.
-* **To do:** `Uri.EscapeDataString`, optional `--engine`.
+* **To do:** optional `--engine`.
 
 ### `mk`, `path`, `open`
-* `mk` (touch), `path` (print + copy full path), `open` (open with default app) all take **the raw command line as one path**: `mk a.txt b.txt` creates a single file called `a.txt b.txt`; quoted paths keep their quotes (`mk "a b.txt"` fails).
+* `mk` (touch), `path` (print + copy full path), `open` (open with default app) all take **all arguments together as one path**: `mk a.txt b.txt` creates a single file called `a.txt b.txt`; a path with spaces works with and without quotes.
 * `path` used to crash with an `ArgumentNullException` for a path that does not exist (empty clipboard text); it now prints `Not found:` and exits with code 1.
-* **To do:** accept several arguments, strip quotes. `mk` should also support `-d` for directories and `-t` for a timestamp.
+* **To do:** accept several paths. `mk` should also support `-d` for directories and `-t` for a timestamp.
 
 ### `events`
 * Reads/exports the Windows event log live, with XML output and logging into a file.
-* **Rough edges:** waits for Enter on exit (`Loader.Main` → `Console.ReadLine()`); `--colored-log` is marked experimental; `Console_CancelKeyPress` still has a commented-out `NotImplementedException`; tool-specific palette `EventColors`.
-* **To do:** remove the pause when output is redirected, finish or drop the colored log.
+* **Rough edges:** `--colored-log` is marked experimental; `Console_CancelKeyPress` still has a commented-out `NotImplementedException`; tool-specific palette `EventColors`.
+* **To do:** finish or drop the colored log.
 
 ### `hexe`
 * The most complete tool (hex/binary/string view, search, cut, dump, paging). Open points are listed in the source:
@@ -148,7 +144,7 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 1. ~~Redirected input/output~~ **done:** `ConsoleHelper.Width`, `Height`, `IsInteractive`, `TryClear()`, `TrySetCursorVisible()` in `cross.core` never throw; the tools use them. `ed` and `log` say that they need a console instead of crashing.
 2. ~~"Press any key" from Explorer~~ **done:** `windows.core.ConsoleWindow.PauseIfStartedFromExplorer()` replaces the copies (only if a person can press a key).
 3. ~~Stack traces for bad input~~ **done:** `ConsoleHelper.Run(...)` wraps `Main` in `bits`, `img`, `download`, `certy`, `unpack`, `hash`, `free` and `tulpn`: one readable line and exit code 1. `CONSOLEUTILS_DEBUG=1` shows the complete exception. Tools that handle errors themselves are not wrapped yet.
-4. **Exit codes.** Better, but several tools still return 0 on errors (`seek`, `hash`).
-5. **Tests.** Only `cross.core.tests` exists (10 tests for `AnsiText`). The pure logic (`subnet`, `bits`, `hash`, `chaos`, `CmdParser`, `FileAndDirectoryFilter`, `UnitHelper`) is easy to cover with xUnit.
+4. **Exit codes.** Better, but not checked for every tool.
+5. **Tests.** `cross.core.tests` covers the shared code and starts `bits`, `chaos`, `gremlins`, `rmline` and `subnet` as programs. The Windows tools have no automatic tests yet.
 6. **Tool-specific copies** of shared code: `kb` and `rip` (own `FileAndDirectoryFilter`), `events` (`EventColors` palette, own `Loader`).
 7. **Measuring colored text.** Use `AnsiText` from `cross.core` (`VisibleLength`, `PadRightVisible`, `TruncateVisible`, `Strip`) instead of `string.Length`/`PadRight` on strings that went through `.Pastel()`. `list`, `unpack` and `tulpn` still pad before coloring and could use it.

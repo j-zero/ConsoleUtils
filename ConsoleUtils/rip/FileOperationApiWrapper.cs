@@ -95,11 +95,10 @@ public class FileOperationAPIWrapper
             var fs = new SHFILEOPSTRUCT
             {
                 wFunc = FileOperationType.FO_DELETE,
-                pFrom = path + '\0' + '\0',
+                pFrom = System.IO.Path.GetFullPath(path).TrimEnd('\\') + '\0' + '\0', // without a full path Windows ignores FOF_ALLOWUNDO
                 fFlags = FileOperationFlags.FOF_ALLOWUNDO | flags
             };
-            SHFileOperation(ref fs);
-            return true;
+            return SHFileOperation(ref fs) == 0 && !fs.fAnyOperationsAborted;
         }
         catch (Exception)
         {
@@ -133,11 +132,10 @@ public class FileOperationAPIWrapper
             var fs = new SHFILEOPSTRUCT
             {
                 wFunc = FileOperationType.FO_DELETE,
-                pFrom = path + '\0' + '\0',
+                pFrom = System.IO.Path.GetFullPath(path).TrimEnd('\\') + '\0' + '\0',
                 fFlags = flags
             };
-            SHFileOperation(ref fs);
-            return true;
+            return SHFileOperation(ref fs) == 0 && !fs.fAnyOperationsAborted;
         }
         catch (Exception)
         {

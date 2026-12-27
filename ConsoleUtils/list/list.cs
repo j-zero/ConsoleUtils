@@ -85,7 +85,14 @@ namespace list
 
             cmd.DefaultParameter = "path";
             
-            cmd.Parse();
+            try
+            {
+                cmd.Parse();
+            }
+            catch (Exception ex)
+            {
+                Die(ex.Message, 1);
+            }
 
             if (cmd.HasFlag("help"))
                 ShowHelp();
@@ -124,7 +131,10 @@ namespace list
                 {
                     foreach (string path in paths)
                         if (!Directory.Exists(path))
-                            ConsoleHelper.WriteError($"No files found for \"{path}\"");
+                        {
+                                ConsoleHelper.WriteError($"No files found for \"{path}\"");
+                            Environment.ExitCode = 1;
+                        }
                 }
                 else if (found.Count == 1 && found[0].Error)
                 {

@@ -34,10 +34,21 @@ namespace coffee
         static CmdParser cmd;
 
 
-        static void Main(string[] args)
+        static int Main(string[] args) => ConsoleHelper.Run(() => { MainCore(args); return 0; });
+
+        static void MainCore(string[] args)
         {
 
             Console.CancelKeyPress += Console_CancelKeyPress;
+
+            // everything behind the command belongs to the command, also "-t" in "ping -t"
+            int split = Array.FindIndex(args, a => a == "--start" || a == "-s" || !a.StartsWith("-"));
+            string[] command_line = new string[0];
+            if (split >= 0)
+            {
+                command_line = args.Skip(args[split].StartsWith("-") ? split + 1 : split).ToArray();
+                args = args.Take(split).ToArray();
+            }
 
             cmd = new CmdParser(args)
             {
@@ -71,35 +82,36 @@ namespace coffee
             }
 
             if (cmd.HasFlag("no-sleep")){
-                SetThreadExecutionState(EXECUTION_STATE.ES_CONTINUOUS | EXECUTION_STATE.ES_AWAYMODE_REQUIRED);
+                SetThreadExecutionState(EXECUTION_STATE.ES_CONTINUOUS | EXECUTION_STATE.ES_SYSTEM_REQUIRED);
                 //Console.Error.Write($"Prventing Idle-to-sleep ... ");
                 Wait();
             }
-            else if (cmd["start"].Strings.Length > 0 && cmd["start"].Strings[0] != null)
+            else if (split >= 0)
             {
-
-                string command = cmd["start"].Strings[0];
-                
-                string[] arguments = cmd["start"].Strings.Skip(1).ToArray();
+                if (command_line.Length == 0)
+                    throw new ArgumentException("--start needs a command.");
 
                 Console.Error.WriteLine($"staying awake ...");
-                SetThreadExecutionState(EXECUTION_STATE.ES_CONTINUOUS | EXECUTION_STATE.ES_AWAYMODE_REQUIRED);
-                
-                
-                var psi = new ProcessStartInfo(command, string.Join(" ", arguments));
+                SetThreadExecutionState(EXECUTION_STATE.ES_CONTINUOUS | EXECUTION_STATE.ES_SYSTEM_REQUIRED | EXECUTION_STATE.ES_DISPLAY_REQUIRED);
+
+                var psi = new ProcessStartInfo(command_line[0]);
+                foreach (string argument in command_line.Skip(1))
+                    psi.ArgumentList.Add(argument);
                 psi.UseShellExecute = cmd.HasFlag("use-shell-execute");
 
                 var proc = Process.Start(psi);
+                if (proc == null) // opened by a program that was already running
+                    return;
                 proc.WaitForExit();
                 if (cmd.HasFlag("topmost"))
                     WindowHelper.SetCurrentWindowTopMost(false);
 
-                //Console.Error.Write($"Staying awake ... ");
+                Environment.Exit(proc.ExitCode);
 
             }
-            else if (cmd.Empty || cmd.HasFlag("awake"))
+            else
             {
-                SetThreadExecutionState(EXECUTION_STATE.ES_CONTINUOUS | EXECUTION_STATE.ES_DISPLAY_REQUIRED );
+                SetThreadExecutionState(EXECUTION_STATE.ES_CONTINUOUS | EXECUTION_STATE.ES_SYSTEM_REQUIRED | EXECUTION_STATE.ES_DISPLAY_REQUIRED);
                 Console.Error.Write($"staying awake ... ");
                 Wait();
             }
@@ -122,6 +134,11 @@ namespace coffee
 
         static void Wait()
         {
+            if (Console.IsInputRedirected)
+            {
+                System.Threading.Thread.Sleep(System.Threading.Timeout.Infinite); // no keys, runs until it is stopped
+                return;
+            }
             Console.WriteLine($"press Enter to exit.");
             ConsoleKey key = ConsoleKey.NoName;
             while (key != ConsoleKey.Enter)

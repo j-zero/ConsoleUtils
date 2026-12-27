@@ -18,7 +18,7 @@ namespace bits
     {
         // static long firstTick = 621355968000000000;
 
-        static double value = 0;
+        static decimal value = 0; // exact up to 28 digits, a double only up to 15
         //static long int_value = 0;
 
         static bool isBits = false;
@@ -77,21 +77,27 @@ namespace bits
                 {
                     Console.Write("> ".Pastel(color1));
                     data = Console.ReadLine();
-                    Parse(data);
-
+                    if (data == null) // end of the input
+                        break;
+                    data = data.Trim();
+                    if (data.Length > 0 && !Parse(data))
+                        ConsoleHelper.WriteError(ParseError);
                 }
             }
-            else
+            else if (!Parse(data.Trim()))
             {
-                Parse(data);
+                Die(ParseError, 255);
             }
 
             Exit(0);
         }
 
+        const string ParseError = "Can't parse input, or the number is too large.";
+
         public static bool Parse(string data)
         {
             bool success = false;
+            isBits = false;
             if (data.ToLower().StartsWith("0x") || data.ToLower().StartsWith("#") || (IsHex(data) && data.ToLower().Any(c => new char[] { 'a', 'b', 'c', 'd', 'e', 'f' }.Contains(c))))
             {
                 // hex
@@ -119,26 +125,27 @@ namespace bits
                     success = ulong.TryParse(hexdata, System.Globalization.NumberStyles.HexNumber, null, out va);
                     if (success)
                         Console.WriteLine($"{"interpretation".PadRight(padRight).Pastel(color1)}: hex number");
-                    value = (double)va;
+                    value = va;
                 }
                 else if (data.ToLower().StartsWith("#"))
                 {
-                    string hexdata = data.Substring(2);
+                    string hexdata = data.Substring(1);
                     ulong va = 0;
                     success = ulong.TryParse(hexdata, System.Globalization.NumberStyles.HexNumber, null, out va);
                     if (success)
                         Console.WriteLine($"{"interpretation".PadRight(padRight).Pastel(color1)}: hex number");
-                    value = (double)va;
+                    value = va;
                 }
                 else
                 {
-                    long long_Val;
-                    success = long.TryParse(data, System.Globalization.NumberStyles.HexNumber, null, out long_Val);
-                    value = (double)long_Val;
+                    success = ulong.TryParse(data, System.Globalization.NumberStyles.HexNumber, null, out ulong va);
+                    if (success)
+                        Console.WriteLine($"{"interpretation".PadRight(padRight).Pastel(color1)}: hex number");
+                    value = va;
                 }
             }
 
-            else if (HasSISuffix(data, out double si_interpret_val, out string suffix))
+            else if (HasSISuffix(data, out decimal si_interpret_val, out string suffix))
             {
                 try
                 {
@@ -156,7 +163,7 @@ namespace bits
                 catch { success = false; }
             }
 
-            else if (HasByteSuffix(data, out double byte_interpret_value, out string byte_suffix, out isBits))
+            else if (HasByteSuffix(data, out decimal byte_interpret_value, out string byte_suffix, out isBits))
             {
                 try
                 {
@@ -223,8 +230,7 @@ namespace bits
                 Console.WriteLine($"{"interpretation".PadRight(padRight).Pastel(color1)}: decimal number");
                 try
                 {
-                    value = Convert.ToInt64(data, 10);
-                    success = true;
+                    success = decimal.TryParse(data, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value);
                 }
                 catch
                 {
@@ -233,44 +239,40 @@ namespace bits
             }
             else
             {
+                byte[] bytes;
                 try
                 {
-                    byte[] bytes = ConvertHelper.HexStringToByteArray(data);
+                    bytes = ConvertHelper.HexStringToByteArray(data);
                 }
                 catch
                 {
                     ParseString(data);
-                    success = true;
+                    return true;
                 }
 
-                
-                //Console.WriteLine("???".Pastel(color2));
-
-                return false;
+                Console.WriteLine($"{"interpretation".PadRight(padRight).Pastel(color1)}: {bytes.Length} hex bytes");
+                ConsoleHelper.HexDump(bytes);
+                return true;
             }
 
 
-            if (!success)
-                Die("Can't parse input.",255);
+            if (!success || Math.Abs(value) > decimal.MaxValue / 8) // the size is also shown in bits
+                return false;
 
-            long int_value = (long)value;
+            value /= 1.0000000000000000000000000000m; // removes zeros at the end: 1500.0 -> 1500
 
-            double bits = Math.Ceiling(Math.Log((double)value, 2));
-            double maxBits = Math.Pow(2, bits);
+            // hex, octal and binary show 64 bits, negative numbers as two's complement
+            bool isInteger = value % 1 == 0 && value >= long.MinValue && value <= ulong.MaxValue;
+            long int_value = !isInteger ? 0 : value < 0 ? (long)value : unchecked((long)(ulong)value);
 
-            // string hexValue = StringHelper.AddSeperator(value.ToString("X").ToLower(), " ", 2);
-
-
-            //string binaryValue = StringHelper.AddSeperator(Convert.ToString(value, 2), " ", 4);
-
-            string decimalValue = StringHelper.AddSeperator(value.ToString(), ".", 3);
-            string bitsValue = bits.ToString();
+            var separators = new NumberFormatInfo { NumberGroupSeparator = ".", NumberDecimalSeparator = "," };
+            string decimalValue = value.ToString("#,0.############################", separators);
 
             Console.WriteLine();
 
             Console.WriteLine($"{"decimal".PadRight(padRight).Pastel(color1)}: {value} ({decimalValue})");
 
-            if (value % 1 == 0)
+            if (isInteger)
             {
                 string hexValue = int_value.ToString("X").ToLower();
                 string hexString = StringHelper.PadLeftToBlocks(hexValue, 2, '0', " ");
@@ -286,11 +288,22 @@ namespace bits
             }
 
 
-            Console.WriteLine($"{"bits".PadRight(padRight).Pastel(color1)}: {bitsValue} (2^{bitsValue} = {maxBits}, +{maxBits - (double)value})");
+            if (value >= 1)
+            {
+                int bits = 0;
+                var maxBits = System.Numerics.BigInteger.One;
+                while (maxBits < new System.Numerics.BigInteger(Math.Ceiling(value)))
+                {
+                    maxBits *= 2;
+                    bits++;
+                }
+                string rest = value % 1 == 0 ? $", +{maxBits - new System.Numerics.BigInteger(value)}" : "";
+                Console.WriteLine($"{"bits".PadRight(padRight).Pastel(color1)}: {bits} (2^{bits} = {maxBits}{rest})");
+            }
 
 
 
-            if (value % 1 == 0 && value <= 0xffffffff && value > 0)
+            if (isInteger && value <= 0xffffffff && value > 0)
             {
 
                 Byte
@@ -307,7 +320,7 @@ namespace bits
                 Console.WriteLine($"{"color".PadRight(padRight).Pastel(color1)}: {hexRGB}; RGB {r}, {g}, {b} (Alpha {a}); {"██████".Pastel(Color.FromArgb(r, g, b))}");
             }
 
-            if (value % 1 == 0 && value > 0 && (value > DateTime.MinValue.Ticks && value < DateTime.MaxValue.Ticks))
+            if (isInteger && value > 0 && (value > DateTime.MinValue.Ticks && value < DateTime.MaxValue.Ticks))
             {
                 Console.Write($"{"ticks".PadRight(padRight).Pastel(color1)}: ");
 
@@ -329,31 +342,18 @@ namespace bits
 
             }
 
-            // TODO SI niut prefixes
-
             // Size
+            if (value <= 0)
+                return true;
+
             Console.WriteLine();
 
-            var maxSuffixB = (int)Math.Log(int_value, 1024) + 1;
-            var maxSuffixSI = (int)Math.Log(int_value, 1000) + 1;
+            int maxSuffixSI = 1;
+            for (decimal rest = value; rest >= 1000; rest /= 1000)
+                maxSuffixSI++;
 
-            long bit_value = 0;
-            long byte_value = 0;
-
-
-
-
-            if (isBits)
-            {
-                bit_value = int_value;
-                byte_value = (long)value / 8;
-            }
-            else
-            {
-                bit_value = int_value * 8;
-                byte_value = (long)value;
-            }
-
+            decimal bit_value = isBits ? value : value * 8;
+            decimal byte_value = isBits ? value / 8 : value;
 
             for (int i = 0; i < maxSuffixSI; i++)
             {
@@ -379,14 +379,14 @@ namespace bits
             return success;
         }
 
-        public static bool HasByteSuffix(string val, out double out_val, out string suffix, out bool bits)
+        public static bool HasByteSuffix(string val, out decimal out_val, out string suffix, out bool bits)
         {
             out_val = 0;
             suffix = null;
             bits = false;
 
             //Regex regex = new Regex(@"(\d+(?:[\.,]\d+)?)((?:[kKMGTPEZY]i?)(b(?:its)?|B(?:yte))?)");
-            Regex regex = new Regex(@"(\d+(?:[\.,]\d+)?)([kKMGTPEZY]i?)(([Bb])(?:it|yte)?s?)$");
+            Regex regex = new Regex(@"^(-?\d+(?:[\.,]\d+)?)([kKMGTPEZY]i?)(([Bb])(?:it|yte)?s?)$");
             Match match = regex.Match(val);
             if (match.Success)
             {
@@ -394,7 +394,7 @@ namespace bits
                 var bits_bytes = match.Groups[3].Value;
                 if(bits_bytes.Contains("b") || bits_bytes.ToLower().Contains("bit"))
                     bits = true;
-                if (!double.TryParse(one, NumberStyles.Any, CultureInfo.InvariantCulture, out out_val))
+                if (!decimal.TryParse(one.Replace(',', '.'), NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out out_val))
                     return false;
 
                 suffix = match.Groups[2].Value;
@@ -403,18 +403,18 @@ namespace bits
             return false;
         }
 
-        public static bool HasSISuffix(string val, out double out_val, out string suffix)
+        public static bool HasSISuffix(string val, out decimal out_val, out string suffix)
         {
             out_val = 0;
             suffix = null;
 
-            Regex regex = new Regex(@"(\d+(?:[\.,]\d+)?)([kKMGTPEZYRQ])$");
+            Regex regex = new Regex(@"^(-?\d+(?:[\.,]\d+)?)([kKMGTPEZYRQ])$");
             Match match = regex.Match(val);
             if (match.Success)
             {
                 var one = match.Groups[1].Value;
 
-                if (!double.TryParse(one, NumberStyles.Any, CultureInfo.InvariantCulture, out out_val))
+                if (!decimal.TryParse(one.Replace(',', '.'), NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out out_val))
                     return false;
 
                 suffix = match.Groups[2].Value;
@@ -533,7 +533,7 @@ namespace bits
 
             if (input.Length % 4 != 0) // try fix padding
             {
-                padLength = input.Length + (input.Length % 4);
+                padLength = input.Length + 4 - (input.Length % 4);
                 input = input.PadRight(padLength, pad);
                 fixed_input = input;
             }

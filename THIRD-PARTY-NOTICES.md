@@ -55,7 +55,6 @@ Others, without a stated license:
 
 | File | Source |
 |---|---|
-| `cross.core/ConsoleHelper.cs` (`VarDump`) | https://ruuddottech.blogspot.com/2009/07/php-vardump-method-for-c.html |
 | `SevenZipExtractor/SevenZipExtractor.targets` | https://www.dxsdata.com/2019/02/visual-studio-adding-unmanaged-dll-or-any-file-to-projects-nuget-package-output/ |
 
 ## Text of the MIT license

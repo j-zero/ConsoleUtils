@@ -44,7 +44,7 @@ namespace download
                     }, "Output file" },
                 { "timeout", "t", CmdCommandTypes.PARAMETER, new CmdParameters() {
                         { CmdParameterTypes.INT, 0 }
-                    }, "Timeout" },
+                    }, "Timeout in milliseconds" },
                 { "no-proxy", "P", CmdCommandTypes.FLAG, new CmdParameters() {
                         { CmdParameterTypes.BOOL, false }
                     }, "Disable proxy" },
@@ -66,17 +66,12 @@ namespace download
             {
                 Uri uri = new Uri(url);
                 
-                filename = GetFilenameFromWebServer(url); // get filename by HEAD
-                if (filename == String.Empty)
-                    filename = GetFileNameFromUrl(url);     // extract filename from url
+                // -O wins. The other names come from the server, so only the bare file name is used.
+                if (string.IsNullOrEmpty(filename))
+                    filename = SafePath.FileName(GetFilenameFromWebServer(url)) ?? SafePath.FileName(GetFileNameFromUrl(url)) ?? "index.html";
 
-                if (filename == String.Empty)
-                    filename = "index.html";        // set filename to "index.html"
-
-                if (filename != string.Empty)
-                    StartDownloadFile(uri, filename, (int)cmd["timeout"].Int);
-                else
-                    ConsoleHelper.WriteError("No filename given!"); // this should never happen!
+                if (!StartDownloadFile(uri, filename, (int)cmd["timeout"].Int))
+                    Environment.Exit(1);
             }
             else
             {
@@ -113,10 +108,9 @@ namespace download
             {
                 System.IO.Directory.CreateDirectory(Path.GetDirectoryName(_fullPathWhereToSave));
 
-                if (File.Exists(_fullPathWhereToSave))
-                {
-                    File.Delete(_fullPathWhereToSave);
-                }
+                // an existing file is only replaced after the download was complete
+                string partFile = _fullPathWhereToSave + "." + Guid.NewGuid().ToString("N").Substring(0, 8) + ".part";
+
                 using (WebClient client = new WebClient())
                 {
                     
@@ -139,8 +133,9 @@ namespace download
 
                     
 
-                    if(client.Proxy != null)
-                        Console.WriteLine($"using proxy \"{client.Proxy.GetProxy(uri)}\"");
+                    Uri usedProxy = client.Proxy?.GetProxy(uri);
+                    if (usedProxy != null && usedProxy != uri)
+                        Console.WriteLine($"using proxy \"{usedProxy}\"");
 
 
                     client.Credentials = CredentialCache.DefaultCredentials;
@@ -150,25 +145,33 @@ namespace download
                    
                    
 
-                    client.DownloadFileAsync(uri, _fullPathWhereToSave);
+                    client.DownloadFileAsync(uri, partFile);
+                    bool completed = true;
                     if (timeout == 0)
                         _semaphore.Wait();
-                    else
+                    else if (!_semaphore.Wait(timeout))
                     {
-                        _semaphore.Wait(timeout);
+                        completed = false;
+                        client.CancelAsync();
+                        _semaphore.Wait(5000); // the canceled download has to release the file
+                        ConsoleHelper.WriteError($"Timeout after {timeout} ms.");
                     }
-                    return _result && File.Exists(_fullPathWhereToSave);
+
+                    if (completed && _result)
+                        File.Move(partFile, _fullPathWhereToSave, true);
+                    else if (File.Exists(partFile))
+                        File.Delete(partFile);
+
+                    if (completed && _result && cmd.HasFlag("headers"))
+                        ShowHeaders(client.ResponseHeaders);
+
+                    return completed && _result;
                 }
             }
             catch (Exception e)
             {
-                Console.WriteLine("Was not able to download file!");
-                Console.Write(e);
+                ConsoleHelper.WriteError("Was not able to download file! " + e.Message);
                 return false;
-            }
-            finally
-            {
-                _semaphore.Dispose();
             }
         }
 
@@ -190,7 +193,8 @@ namespace download
 
             string readableBps = UnitHelper.CalculateHumanReadableSize((ulong)bytesPerSecond);
             string readableBytes = UnitHelper.CalculateHumanReadableSize((ulong)e.BytesReceived);
-            string readableBytesTotal = UnitHelper.CalculateHumanReadableSize((ulong)e.TotalBytesToReceive,1024,1,true);
+            // -1: the server did not send a length
+            string readableBytesTotal = e.TotalBytesToReceive < 0 ? "?" : UnitHelper.CalculateHumanReadableSize((ulong)e.TotalBytesToReceive,1024,1,true);
 
             Console.Write($"\r{filename} -> {readableBytes}/{readableBytesTotal} ({e.ProgressPercentage}%, {readableBps}/s)".PadRight(ConsoleHelper.Width));
         }
@@ -199,54 +203,38 @@ namespace download
         {
 
 
-            if (args.Cancelled || args.Error != null)
+            if (args.Cancelled)
             {
-
-                dynamic re = args.Error as dynamic;
-                try
+                Console.WriteLine();
+            }
+            else if (args.Error != null)
+            {
+                var response = (args.Error as WebException)?.Response as HttpWebResponse;
+                if (response == null)
                 {
-                    HttpWebResponse response = re.Response;
-
-                    if (response == null)
-                    {
-                        if (re.GetType() == typeof(WebException))
-                        {
-                            ConsoleHelper.WriteError(re.Message);
-                            Console.Write(re.InnerException.Message);
-                        }
-                        else
-                        {
-                            ConsoleHelper.WriteErrorDog($"Error: Response has type {re.GetType()}...¯\\_(ツ)_/¯ ");
-                        }
-                        _semaphore.Release();
-                        return;
-                    }
-
+                    ConsoleHelper.WriteError((args.Error.InnerException ?? args.Error).Message);
+                }
+                else
+                {
                     if (cmd.HasFlag("headers"))
-                    {
-                        var headers = response.Headers;
-                        for (int i = 0; i < headers.Count; ++i)
-                        {
-                            string header = headers.GetKey(i);
-                            foreach (string value in headers.GetValues(i))
-                            {
-                                Console.WriteLine("{0}: {1}", header, value);
-                            }
-                        }
-                    }
-                    Console.WriteLine($"HTTP Status Code: {(int)response.StatusCode}");
-
+                        ShowHeaders(response.Headers);
+                    ConsoleHelper.WriteError($"HTTP Status Code: {(int)response.StatusCode}");
                 }
-                catch(Exception ex)
-                {
-                    ConsoleHelper.WriteError(ex);
-                }
-
             }
             else
+            {
+                _result = true;
                 Console.WriteLine(Environment.NewLine + "Download finished!");
+            }
 
             _semaphore.Release();
+        }
+
+        static void ShowHeaders(WebHeaderCollection headers)
+        {
+            for (int i = 0; i < headers.Count; ++i)
+                foreach (string value in headers.GetValues(i))
+                    Console.WriteLine("{0}: {1}", headers.GetKey(i), value);
         }
 
         static string GetFileNameFromUrl(string url)
@@ -264,15 +252,17 @@ namespace download
 
             var req = System.Net.WebRequest.Create(url);
             req.Method = "HEAD";
+            if (cmd.HasFlag("no-proxy"))
+                req.Proxy = null;
+            else if (cmd["proxy"].StringIsNotNull)
+                req.Proxy = new WebProxy(cmd["proxy"].String) { UseDefaultCredentials = true };
             try
             {
                 using (System.Net.WebResponse resp = req.GetResponse())
                 {
                     // Try to extract the filename from the Content-Disposition header
-                    if (!string.IsNullOrEmpty(resp.Headers["Content-Disposition"]))
-                    {
-                        result = resp.Headers["Content-Disposition"].Substring(resp.Headers["Content-Disposition"].IndexOf("filename=") + 9).Replace("\"", "");
-                    }
+                    if (System.Net.Http.Headers.ContentDispositionHeaderValue.TryParse(resp.Headers["Content-Disposition"], out var disposition))
+                        result = (disposition.FileNameStar ?? disposition.FileName ?? "").Trim('"');
                 }
             }
             catch (Exception ex)

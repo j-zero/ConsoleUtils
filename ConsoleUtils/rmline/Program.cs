@@ -21,7 +21,7 @@ if (args.Length == 0 || args.Any(a => a is "-h" or "--help" or "/?"))
 
 // "<path>:<line>", the path itself may contain colons (C:\...), so split at the last one
 var spec = new Regex(@"^(?<path>.+):(?<line>\d+)$", RegexOptions.Compiled);
-var requests = new Dictionary<string, SortedSet<int>>(StringComparer.OrdinalIgnoreCase);
+var requests = new Dictionary<string, SortedSet<int>>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
 foreach (var arg in args)
 {
@@ -106,7 +106,15 @@ static List<(int Number, string Text)> RemoveLines(string path, SortedSet<int> l
     var tmp = path + ".rmline.tmp";
     try
     {
-        File.WriteAllBytes(tmp, output.ToArray());
+        // the new file gets the permissions of the old one from the beginning, e.g. 600 of ~/.ssh/known_hosts
+        var options = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write };
+        if (!OperatingSystem.IsWindows())
+            options.UnixCreateMode = File.GetUnixFileMode(path);
+        using (var file = new FileStream(tmp, options))
+            output.WriteTo(file);
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(tmp, File.GetUnixFileMode(path)); // without the umask
+
         File.Replace(tmp, path, null, ignoreMetadataErrors: true);
     }
     finally

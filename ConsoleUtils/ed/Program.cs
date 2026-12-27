@@ -9,7 +9,6 @@ namespace ed
     {
         static int from = 0;
         static int current_last_line = 0;
-        static int backup_from = 0;
 
         static string[] lines = new string[0];
 
@@ -48,9 +47,9 @@ namespace ed
             {
 
             }
-            ;
-
-
+            Console.ResetColor();
+            Console.WriteLine();
+            ConsoleHelper.TrySetCursorVisible(true);
         }
 
         static bool ParseKey()
@@ -58,122 +57,76 @@ namespace ed
 
             ConsoleKeyInfo cki;
             cki = Console.ReadKey(true);
-            if (cki.Modifiers.HasFlag(ConsoleModifiers.Control))
+            int page = ConsoleHelper.Height - 1;
+            switch (cki.Key)
             {
-                Console.Write("CTRL ");
+                case ConsoleKey.DownArrow: from++; break;
+                case ConsoleKey.UpArrow: from--; break;
+                case ConsoleKey.PageDown:
+                case ConsoleKey.Spacebar: from = Math.Max(from + 1, current_last_line - 1); break;
+                case ConsoleKey.PageUp: from -= Math.Max(1, page / 2); break;
+                case ConsoleKey.Home: from = 0; break;
+                case ConsoleKey.End: from = lines.Length; break;
+                case ConsoleKey.Q: return false;
+                default: return true;
             }
-
-            if (cki.Modifiers.HasFlag(ConsoleModifiers.Alt))
-            {
-                Console.Write("ALT ");
-            }
-
-            if (cki.Modifiers.HasFlag(ConsoleModifiers.Shift))
-            {
-                Console.Write("SHIFT ");
-            }
-            if (cki.Key == ConsoleKey.DownArrow)
-            {
-                backup_from = from;
-                from++;
-                if (from >= lines.Length - ConsoleHelper.Height - 1)
-                    from = lines.Length - ConsoleHelper.Height - 1;
-                PrintLines();
-            }
-            if (cki.Key == ConsoleKey.UpArrow)
-            {
-                backup_from = from;
-                from--;
-                if (from < 0)
-                    from = 0;
-                PrintLines();
-            }
-            if (cki.Key == ConsoleKey.PageDown || cki.Key == ConsoleKey.Spacebar)
-            {
-                backup_from = from;
-                from = current_last_line - 1;
-                if (from >= lines.Length - ConsoleHelper.Height - 1)
-                    from = lines.Length - ConsoleHelper.Height - 1;
-                PrintLines();
-            }
-            if (cki.Key == ConsoleKey.PageUp)
-            {
-
-                from -= ConsoleHelper.Height / 2;
-                //backup_from = from;
-                if (from < 0)
-                    from = 0;
-                PrintLines();
-            }
-            if (cki.Key == ConsoleKey.Spacebar)
-            {
-                PrintLines();
-            }
-            if (cki.Key == ConsoleKey.Q)
-            {
-                return false;
-            }
+            PrintLines();
             return true;
         }
 
-        static int PrintLines() 
+        /// <summary>The first line of the last page, long lines need several rows.</summary>
+        static int LastPage(int padding)
         {
-            //Console.Clear();
-            Console.SetCursorPosition(0, 0);
-            
-            int to = from + ConsoleHelper.Height-1;
-
-            int line_number_max_length = lines.Length.ToString().Length; // even more ugly
-            string prefix = "".PadLeft(line_number_max_length + 1) + "│ ".Pastel(ColorTheme.DarkText);
-            int i = from;
-            int current_line_number = i;
-            int counter_displayed_lines = 0;
-
-            while (i <= (to <= lines.Length ? to : lines.Length))
+            int rows = 0;
+            int line = lines.Length;
+            while (line > 0)
             {
-                var arr = GetSplittedText(lines[i], line_number_max_length + 2, 1);
-                
-                for (int j = 0; j < arr.Length; j++)
-                {
+                rows += GetSplittedText(lines[line - 1], padding, 1).Length;
+                if (rows > ConsoleHelper.Height - 1)
+                    break;
+                line--;
+            }
+            return Math.Min(line, Math.Max(0, lines.Length - 1));
+        }
 
-                    counter_displayed_lines++;
-                    if (counter_displayed_lines > ConsoleHelper.Height - 1)
-                        break;
-                    string line_number = (current_line_number + 1).ToString().PadLeft(line_number_max_length + 1, ' ').Pastel(ColorTheme.Default1);
-                    string blank = "".ToString().PadLeft(line_number_max_length + 1, ' ');
-                    Console.Write((j == 0 ? (line_number) : blank) + "│ ".Pastel(ColorTheme.DarkText));
-                    int pos = Console.CursorLeft;
-                    Console.Write(arr[j].PadRight(ConsoleHelper.Width - pos,' ').Pastel(ColorTheme.Text));
+        static void PrintLines()
+        {
+            Console.SetCursorPosition(0, 0);
+
+            int rows = ConsoleHelper.Height - 1; // the last row is the status line
+            int numberLength = lines.Length.ToString().Length + 1;
+            from = Math.Max(0, Math.Min(from, LastPage(numberLength + 2)));
+            current_last_line = from;
+
+            int row = 0;
+            for (int i = from; i < lines.Length && row < rows; i++)
+            {
+                var parts = GetSplittedText(lines[i], numberLength + 2, 1);
+                for (int j = 0; j < parts.Length && row < rows; j++, row++)
+                {
+                    string number = (j == 0 ? (i + 1).ToString() : "").PadLeft(numberLength).Pastel(ColorTheme.Default1);
+                    Console.Write(number + "│ ".Pastel(ColorTheme.DarkText));
+                    Console.Write(parts[j].PadRight(ConsoleHelper.Width - numberLength - 2).Pastel(ColorTheme.Text));
                 }
-                current_line_number++;
-                current_last_line = current_line_number;
-                i += arr.Length;
+                current_last_line = i + 1;
             }
 
-            Console.SetCursorPosition(0, ConsoleHelper.Height-1);
-            Console.Write(":".PadRight(ConsoleHelper.Width, ' ').PastelBg(ColorTheme.Default1));
-            Console.CursorVisible = false;
-            return i;
+            for (; row < rows; row++)
+                Console.Write("".PadRight(ConsoleHelper.Width));
+
+            Console.SetCursorPosition(0, rows);
+            Console.Write(":".PadRight(ConsoleHelper.Width - 1, ' ').PastelBg(ColorTheme.Default1));
+            ConsoleHelper.TrySetCursorVisible(false);
         }
 
         static string[] GetSplittedText(string input, int padding_left = 4, int padding_right = 1)
         {
-            int max_length = ConsoleHelper.Width - padding_left - padding_right;
-            string tmp = input;
-            if (input.Length < max_length)
-                return new string[] { input };
-            else
-            {
-                List<string> r = new List<string>();
-                while(tmp.Length >= max_length)
-                {
-                    r.Add(tmp.Substring(0, max_length));
-                    tmp = tmp.Substring(max_length);
-                    
-                }
-                r.Add(tmp);
-                return r.ToArray();
-            }
+            int max_length = Math.Max(1, ConsoleHelper.Width - padding_left - padding_right);
+            input = input.Replace("\t", "    ");
+            List<string> r = new List<string>();
+            for (int i = 0; i == 0 || i < input.Length; i += max_length)
+                r.Add(input.Substring(i, Math.Min(max_length, input.Length - i)));
+            return r.ToArray();
         }
 
         void ramedit()

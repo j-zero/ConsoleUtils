@@ -15,27 +15,17 @@ namespace tulpn
 
         static void MainCore(string[] args)
         {
-            var table = TCPTable.GetAllTcpConnections();
-            int maxDescLength = ConsoleHelper.Width - Console.CursorLeft;
-            foreach (var t in table)
+            var commandLines = new Dictionary<int, string>(); // a program often listens on several ports
+            foreach (var (address, port, pid) in TCPTable.GetListeners())
             {
-                var cmdline = GetCommandLine(t.owningPid);
+                if (!commandLines.TryGetValue(pid, out string cmdline))
+                    commandLines[pid] = cmdline = GetCommandLine(pid);
 
-                if (t.state == TCPTable.TCP_STATE.MIB_TCP_STATE_LISTEN)
-                {
-                   
-                    Console.Write($"{t.LocalIP.Pastel(ColorTheme.Default1)}{":".Pastel(ColorTheme.Default2)}{t.LocalPort.ToString().Pastel(ColorTheme.Default1)}");
-                    
-                    // REMOTE
-                    //Console.Write($" <-> {t.RemoteIP.Pastel(ColorTheme.Default1)}{":".Pastel(ColorTheme.Default2)}{t.RemotePort.ToString().PadRight(5, ' ').Pastel(ColorTheme.Default1)}");
-                    if (cmdline != null)
-                    {
-                        Console.Write($"\n{cmdline}".Pastel(ColorTheme.Comment));
-                    }
-                    Console.WriteLine();
-                }
+                Console.WriteLine($"{address.Pastel(ColorTheme.Default1)}{":".Pastel(ColorTheme.Default2)}{port.ToString().Pastel(ColorTheme.Default1)}");
+                if (cmdline != null)
+                    Console.WriteLine(cmdline.Pastel(ColorTheme.Comment));
             }
-            
+
             windows.core.ConsoleWindow.PauseIfStartedFromExplorer();
         }
 
@@ -46,12 +36,6 @@ namespace tulpn
             {
                 return objects.Cast<ManagementBaseObject>().SingleOrDefault()?["CommandLine"]?.ToString();
             }
-        }
-
-        public static string GetShortLine(string text, string suffix = "...")
-        {
-            int length = Math.Min(text.Length, ConsoleHelper.Width - Console.CursorLeft - suffix.Length);
-            return text.Substring(0, length) + (length < text.Length ? suffix : "");
         }
 
 

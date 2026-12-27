@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Globalization;
 using System.Collections.Generic;
 using System.Linq;
 using Pastel;
@@ -122,14 +123,14 @@ namespace subnet
                 {
 
                     Console.WriteLine($"{"Network".Pastel(color2)}:          {intToAddr(net).Pastel(color1)}{"/".Pastel(color2)}{cidr.ToString().Pastel(color1)} {"|".Pastel(ColorTheme.DarkText)} {intToAddr(mask)}");
-                    Console.WriteLine($"{"Hosts".Pastel(color2)}:            {(count - 2).ToString().Pastel(color1)} ({count.ToString().Pastel(color2)}{" - 2".Pastel(ColorTheme.DarkText)}) {"|".Pastel(ColorTheme.DarkText)} {intToAddr(start)} {"-".Pastel(color2)} {intToAddr(end)}");
+                    Console.WriteLine($"{"Hosts".Pastel(color2)}:            {(cidr == 31 ? "2".Pastel(color1) + " (point-to-point, RFC 3021)" : $"{(count - 2).ToString().Pastel(color1)} ({count.ToString().Pastel(color2)}{" - 2".Pastel(ColorTheme.DarkText)})")} {"|".Pastel(ColorTheme.DarkText)} {intToAddr(start)} {"-".Pastel(color2)} {intToAddr(end)}");
                     Console.WriteLine($"{"Broadcast".Pastel(color2)}:        {intToAddr(bc)}");
                     Console.WriteLine();
 
                     if (!(net < prevNet))
                     {
                         count = getInfosFromIp(prevNet, cidr, out mask, out net, out bc, out start, out end);
-                        Console.WriteLine($"{"Previous network".Pastel(color2)}: {intToAddr(prevNet)}{"/".Pastel(color2)}{cidr} {"|".Pastel(ColorTheme.DarkText)} {intToAddr(start)} {"-".Pastel(color2)} {intToAddr(end)}");
+                        Console.WriteLine($"{"Previous network".Pastel(color2)}: {intToAddr(net)}{"/".Pastel(color2)}{cidr} {"|".Pastel(ColorTheme.DarkText)} {intToAddr(start)} {"-".Pastel(color2)} {intToAddr(end)}");
                     }
 
                     if (nextNet > net)
@@ -167,61 +168,37 @@ namespace subnet
 
         }
 
+        static readonly (string Network, int Cidr, string Info)[] specialNetworks =
+        {
+            ("255.255.255.255", 32, "broadcast, 255.255.255.255/32, broadcast"),
+            ("0.0.0.0", 8, "current network, 0.0.0.0/8, only valid as source, RFC 3232"),
+            ("10.0.0.0", 8, "private, 10.0.0.0/8, private addresses, RFC 1918"),
+            ("172.16.0.0", 12, "private, 172.16.0.0/12, private addresses, RFC 1918"),
+            ("192.168.0.0", 16, "private, 192.168.0.0/16, private addresses, RFC 1918"),
+            ("100.64.0.0", 10, "private, 100.64.0.0/10, carrier-grade NAT, RFC 6598"),
+            ("127.0.0.0", 8, "localnet, 127.0.0.0/8, loopback addresses, RFC 3330"),
+            ("169.254.0.0", 16, "zeroconf, 169.254.0.0/16, link-local addresses, RFC 3927"),
+            ("192.0.0.0", 29, "reserved, 192.0.0.0/29, Dual-Stack Lite, RFC 6333"),
+            ("192.0.0.0", 24, "reserved, 192.0.0.0/24, IETF Protocol Assignments, RFC 6890"),
+            ("192.0.2.0", 24, "documentation, 192.0.2.0/24, documentation and examples (TEST-NET-1), RFC 5737"),
+            ("198.51.100.0", 24, "documentation, 198.51.100.0/24, documentation and examples (TEST-NET-2), RFC 5737"),
+            ("203.0.113.0", 24, "documentation, 203.0.113.0/24, documentation and examples (TEST-NET-3), RFC 5737"),
+            ("192.88.99.0", 24, "reserved, 192.88.99.0/24, 6to4-Anycast, RFC 3068"),
+            ("198.18.0.0", 15, "private, 198.18.0.0/15, network benchmark testing, RFC 2544"),
+            ("233.252.0.0", 24, "documentation, 233.252.0.0/24, documentation and examples (MCAST-TEST-NET), RFC 5771"),
+            ("224.0.0.0", 4, "multicast, 224.0.0.0/4, multicast, RFC 3171"),
+            ("240.0.0.0", 4, "reserved, 240.0.0.0/4, Reserved for future use, RFC 3232"),
+        };
+
         static string getNetworkInfoFromIP(uint ip)
         {
-            if (ip >= 0 && ip <= 0xfffffe)
-                return "current network, 0.0.0.0/8, only valid as source, RFC 3232";
-
-            else if (ip >= 0xa000000 && ip <= 0xafffffe)
-                return "private, 10.0.0.0/8, private addresses, RFC 1918";
-
-            else if (ip >= 0xac100000 && ip <= 0xac1ffffe)
-                return "private, 172.16.0.0/12, private addresses, RFC 1918";
-
-            else if (ip >= 0xc0a80000 && ip <= 0xc0a8fffe)
-                return "private, 192.168.0.0/16, private addresses, RFC 1918";
-
-            else if (ip >= 0x64400000 && ip <= 0x647ffffe)
-                return "private, 100.64.0.0/10, carrier-grade NAT, RFC 1918";
-
-            else if (ip >= 0x7f000000 && ip <= 0x7ffffffe)
-                return "localnet, 127.0.0.0/8, loopback addresses, RFC 3330";
-
-            else if (ip >= 0x7f000000 && ip <= 0x7ffffffe)
-                return "zeroconf, 169.254.0.0/16, link-local addresses, RFC 3927";
-
-            else if (ip >= 0xc0000000 && ip <= 0xc0000006)
-                return "reserved, 192.0.0.0/29, Dual-Stack Lite, RFC 6333";
-
-            else if (ip >= 0xc0000000 && ip <= 0xc00000fe)
-                return "reserved, 192.0.0.0/24, IETF Protocol Assignments, RFC 6890";
-
-            else if (ip >= 0xc0000200 && ip <= 0xc00002fe)
-                return "documentation, 192.0.2.0/24, documentation and examples (TEST-NET-1), RFC 5737";
-
-            else if (ip >= 0xc6336400 && ip <= 0xc63364fe)
-                return "documentation, 198.51.100.0/24, documentation and examples (TEST-NET-2), RFC 5737";
-
-            else if (ip >= 0xcb007100 && ip <= 0xcb0071fe)
-                return "documentation, 203.0.113.0/24, documentation and examples (TEST-NET-3), RFC 5737";
-
-            else if (ip >= 0xc0586300 && ip <= 0xc05863fe)
-                return "reserved, 192.88.99.0/24, 6to4-Anycast, RFC 3068";
-
-            else if (ip >= 0xc6120000 && ip <= 0xc613fffe)
-                return "private, 198.18.0.0/15, network benchmark testing, RFC 2544";
-
-            else if (ip >= 0xe0000000 && ip <= 0xeffffffe)
-                return "private, 224.0.0.0/4, multicast, RFC 3171";
-
-            else if (ip >= 0xe9fc0000 && ip <= 0xe9fc00fe)
-                return "documentation, 233.252.0.0/24, documentation and examples (MCAST-TEST-NET), RFC 5771";
-
-            else if (ip >= 0xf0000000 && ip <= 0xfffffffe)
-                return "reserved, 240.0.0.0/4, Reserved for future use, RFC 3232";
-
-            else if (ip == 0xffffffff)
-                return "broadcast, 255.255.255.255/32, broadcast";
+            // the smaller networks come before the ones that contain them
+            foreach (var (network, cidr, info) in specialNetworks)
+            {
+                uint mask = 0xFFFFFFFF << (32 - cidr);
+                if ((ip & mask) == (addrToInt(network) & mask))
+                    return info;
+            }
 
             return "public";
         }
@@ -238,7 +215,14 @@ namespace subnet
             string[] s = ip.Split('.');
             if (s.Length != 4)
                 throw new Exception($"Can't parse IPv4 \"{ip}\".");
-            return Convert.ToUInt32((UInt32.Parse(s[0]) * 0x1000000) + (UInt32.Parse(s[1]) * 0x10000) + (UInt32.Parse(s[2]) * 0x100) + UInt32.Parse(s[3]));
+            uint result = 0;
+            foreach (string part in s)
+            {
+                if (!byte.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out byte octet))
+                    throw new Exception($"Can't parse IPv4 \"{ip}\".");
+                result = (result << 8) | octet;
+            }
+            return result;
         }
 
         static string intToAddr(uint address)
@@ -250,6 +234,8 @@ namespace subnet
         static uint getCidrFromSubnetMask(string mask)
         {
             uint n = addrToInt(mask);
+            if ((~n & (~n + 1)) != 0) // the ones have to be in one block at the beginning
+                throw new Exception($"\"{mask}\" is not a valid subnet mask.");
             uint c = 0;
             while (n != 0)
             {
@@ -261,9 +247,13 @@ namespace subnet
 
         static uint getCidrFromHostCount(uint count, bool mustFit = false)
         {
-            uint cidr = 32 - (uint)Math.Ceiling(Math.Log(count, 2));
-            if (mustFit && (Math.Pow(2, 32 - cidr) - 2) < count)
-                cidr -= 1;
+            if (count == 0)
+                throw new Exception("A network needs at least one host.");
+
+            uint reserved = mustFit ? 2u : 0u; // network and broadcast address
+            uint cidr = 32;
+            while (cidr > 0 && (1UL << (int)(32 - cidr)) < (ulong)count + reserved)
+                cidr--;
             return cidr;
         }
 

@@ -99,7 +99,7 @@ namespace lognote
             string path = Path.Combine(folder, ".lognote_thema");
             if (File.Exists(path))
             {
-                string tmpThema = File.ReadAllLines(path)[0];
+                string tmpThema = File.ReadAllLines(path).FirstOrDefault();
                 if (!string.IsNullOrEmpty(tmpThema))
                     thema = tmpThema;
             }
@@ -165,7 +165,7 @@ namespace lognote
   
                 if (parts.Length > 1)
                 {
-                    string rest = cmd.Substring(cmd.IndexOf(cmdSeperator) + 1);
+                    string rest = line.Trim().Substring(cmd.IndexOf(cmdSeperator) + 1); // keep the case of the text
                     string tmpThema = parts.FirstOrDefault();
                     //SaveData(parts.FirstOrDefault(), rest);
                     Globals.db.SaveData(tmpThema, rest);
@@ -182,7 +182,7 @@ namespace lognote
             }
             else // Text
             {
-                Globals.db.SaveData(thema,cmd);
+                Globals.db.SaveData(thema, line.Trim());
 
                 ///string saveLine = line.Replace("\r\n", "\r").Replace("\n", "\r");
 

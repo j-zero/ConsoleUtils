@@ -15,7 +15,7 @@ namespace bits
 
         public static void Variables(Expr e, SortedSet<string> names)
         {
-            if (e is Sym s && s != Sym.Pi && s != Sym.E && s != Sym.I && s != Sym.True && s != Sym.False)
+            if (e is Sym s && !UnitTable.IsBase(s) && s != Sym.Pi && s != Sym.E && s != Sym.I && s != Sym.True && s != Sym.False)
                 names.Add(s.Name);
             else if (e is Fn f)
                 foreach (var a in f.Args)
@@ -278,6 +278,9 @@ namespace bits
                 default: return (e, Num.One);
             }
         }
+
+        /// <summary>Numerator and denominator, reduced if possible.</summary>
+        public static (Expr, Expr) Quotient(Expr e) => Fraction(Cancel(e));
 
         static Expr Cancel(Expr e)
         {

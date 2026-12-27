@@ -127,12 +127,13 @@ public class BitsTests : ToolRunner
     [InlineData("1 + rad", "radius")]
     [InlineData("ar", "area(")]
     [InlineData("12", "")]
+    [InlineData("5 km in m", "m mi")]
     public void CompletesNames(string text, string expected)
     {
         // bits is only started by the tests, not referenced
         var type = System.Reflection.Assembly.LoadFrom(Path.Combine(AppContext.BaseDirectory, "bits.dll")).GetType("bits.Completion")!;
         Func<IEnumerable<string>> defined = () => new[] { "radius", "area(", "ans" };
-        var completion = (IAutoCompleteHandler)Activator.CreateInstance(type, new[] { "help", "hex" }, defined)!;
+        var completion = (IAutoCompleteHandler)Activator.CreateInstance(type, new[] { "help", "hex" }, defined, (Func<IEnumerable<string>>)(() => new[] { "m", "mi", "km" }))!;
         int start = text.LastIndexOfAny(completion.Separators) + 1;
         Assert.Equal(expected, string.Join(" ", completion.GetSuggestions(text, start)));
     }

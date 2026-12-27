@@ -61,7 +61,9 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 ### `bits`
 * Shows what an input can mean and calculates: `Input` reads numbers, `Parser`, `Expr`, `Functions`, `Algebra` and `Calculator` are the calculator,
   `Report` writes. Exact with any number of digits, checked against SymPy with random formulas.
-* **Missing:** limits, matrices, systems of equations that are not linear.
+* Units: `UnitTable` reads `scripts/*.bits`, each unit has one formula to its SI base unit. `Quantities` calculates with units and dates,
+  `Extras` has the functions for programmers, lists, matrices and limits, `Plot` draws.
+* **Missing:** systems of equations that are not linear, eigenvalues.
 
 ### `certy`
 * Shows TLS certificate, chain and PEM of `host:port`.

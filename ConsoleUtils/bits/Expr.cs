@@ -7,6 +7,12 @@ using System.Text;
 
 namespace bits
 {
+    /// <summary>A mistake with a unit, the input was meant as a formula for sure.</summary>
+    public class UnitException : CalcException
+    {
+        public UnitException(string message) : base(message) { }
+    }
+
     /// <summary>Something that can not be calculated, the message is for the user.</summary>
     public class CalcException : Exception
     {
@@ -106,6 +112,14 @@ namespace bits
         public readonly string Name;
         public Sym(string name) { Name = name; }
         public static readonly Sym Pi = new Sym("pi"), E = new Sym("e"), I = new Sym("i"), True = new Sym("true"), False = new Sym("false");
+    }
+
+    /// <summary>Text or bytes, for checksums.</summary>
+    public sealed class Str : Expr
+    {
+        public readonly byte[] Data;
+        public readonly bool IsHex; // the bytes are the result
+        public Str(byte[] data, bool isHex = false) { Data = data; IsHex = isHex; }
     }
 
     /// <summary>A function or an operator with its arguments.</summary>
@@ -367,8 +381,10 @@ namespace bits
                     if (b is Fn { Name: "^" } power)
                         return Pow(power.Args[0], Mul(power.Args[1], n));
                 }
-                else if (b is Fn { Name: "*" } product && product.Args[0] is Num factor && factor.Sign > 0)
-                    return Mul(Pow(factor, n), Pow(Mul(product.Args.Skip(1)), n)); // sqrt(4*x) = 2*sqrt(x)
+                else if (b is Fn { Name: "*" } product && product.Args.Any(IsPositive))
+                    return Mul(product.Args.Where(IsPositive).Select(f => Pow(f, n)).Append(Pow(Mul(product.Args.Where(f => !IsPositive(f))), n))); // sqrt(4*x) = 2*sqrt(x)
+                else if (b is Fn { Name: "^" } inner && UnitTable.IsBase(inner.Args[0]))
+                    return Pow(inner.Args[0], Mul(inner.Args[1], n)); // sqrt(m^2) = m
             }
             if (b == Sym.E)
             {
@@ -379,6 +395,8 @@ namespace bits
             }
             return new Fn("^", b, exponent);
         }
+
+        static bool IsPositive(Expr e) => e is Num { Sign: > 0 } || UnitTable.IsBase(e) || e is Fn { Name: "^" } p && UnitTable.IsBase(p.Args[0]);
 
         static Num PowInteger(Num x, BigInteger n)
         {
@@ -458,7 +476,8 @@ namespace bits
             {
                 case Num n: return n.IsInteger ? n.N.ToString() : n.N + "/" + n.D;
                 case Real r: return Print(r.Value);
-                case Sym s: return s.Name;
+                case Sym s: return s.Name.Trim('[', ']');
+                case Str t: return t.IsHex ? Convert.ToHexStringLower(t.Data) : "\"" + Encoding.UTF8.GetString(t.Data) + "\"";
                 case Fn f:
                     switch (f.Name)
                     {
@@ -574,7 +593,7 @@ namespace bits
                             for (int i = 0; i < args.Length; i++) args[i] = Eval(f.Args[i], variable, x);
                             return Apply(f.Name, args);
                     }
-                default: throw new CalcException("no number");
+                default: throw new CalcException("a text is no number");
             }
         }
 

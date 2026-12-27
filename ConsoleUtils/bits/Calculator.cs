@@ -9,8 +9,17 @@ namespace bits
     public class Result
     {
         public Expr Value;
-        /// <summary>The value with the number of digits that was wanted, otherwise null.</summary>
+        /// <summary>How the value is shown if that is more than the formula: with units, as a date or with many digits.</summary>
         public string Text;
+        public bool IsApproximate;
+        /// <summary>The number in front of the unit.</summary>
+        public Expr Number;
+        public DateTime? Date;
+        /// <summary>The same in other words, e.g. 4 h 26 min for seconds.</summary>
+        public string Remark;
+        public bool IsPlot;
+        /// <summary>N(x, digits)</summary>
+        public bool Digits;
         /// <summary>true for bits, false for bytes, null if it is no size.</summary>
         public bool? InBits;
         /// <summary>A remark for the user, e.g. that there can be more solutions.</summary>
@@ -20,7 +29,7 @@ namespace bits
     }
 
     /// <summary>A small Mathematica: calculates formulas, with variables and own functions.</summary>
-    public class Calculator
+    public partial class Calculator
     {
         const int MaxSteps = 100_000; // of a sum or table
 
@@ -34,31 +43,61 @@ namespace bits
         readonly Dictionary<string, Expr> _variables = new();
         readonly Dictionary<string, Function> _functions = new();
         int _depth, _work;
-        string _note;
+        string _note, _plot;
 
         /// <summary>The own functions and variables, one per line.</summary>
         public IEnumerable<string> Definitions =>
-            _variables.OrderBy(v => v.Key, StringComparer.Ordinal).Select(v => $"{v.Key} = {v.Value}")
+            _variables.Where(v => v.Key != "ans" && !_hidden.Contains(v.Key)).OrderBy(v => v.Key, StringComparer.Ordinal).Select(v => $"{v.Key} = {Text(v.Value)}")
                 .Concat(_functions.OrderBy(f => f.Key, StringComparer.Ordinal).Select(f => $"{f.Key}({f.Value}) = {Raw(f.Value.Body)}"));
+
+        string Text(Expr value)
+        {
+            bool approximate = false;
+            return Format(value, ref approximate);
+        }
 
         /// <summary>For the completion: variables, and functions with a bracket.</summary>
         public IEnumerable<string> Names => _variables.Keys.Concat(_functions.Keys.Select(f => f + "("));
 
         public bool Knows(string name) => _variables.ContainsKey(name);
+        public bool Defines(string function) => _functions.ContainsKey(function);
+
+        readonly HashSet<string> _hidden = new();
+
+        /// <summary>What was defined until now belongs to bits and not to the user.</summary>
+        public void HideDefinitions()
+        {
+            _variables.Remove("ans");
+            _hidden.UnionWith(_variables.Keys);
+        }
 
         public void Clear()
         {
-            _variables.Clear();
+            foreach (string name in _variables.Keys.Where(n => !_hidden.Contains(n)).ToList())
+                _variables.Remove(name);
             _functions.Clear();
         }
 
-        public Result Calculate(string text) => Calculate(Parser.Parse(text, out bool? inBits), inBits);
+        public Result Calculate(string text) => Calculate(Parse(text));
 
         public Result Calculate(Expr formula, bool? inBits = null)
         {
             _depth = _work = 0;
-            _note = null;
+            _note = _plot = null;
+            _algebra = 0;
+            _typed.Clear();
+            _names.Clear();
+            CollectNames(formula);
             var result = new Result { InBits = inBits };
+
+            if (formula is Fn { Name: "in" } conversion)
+            {
+                result.Value = AsUnits(Eval(conversion.Args[0], null));
+                result.Number = Convert(result.Value, conversion.Args[1]);
+                result.Text = NumberText(result.Number, ref result.IsApproximate) + " " + UnitText(conversion.Args[1]);
+                _variables["ans"] = result.Value;
+                return result;
+            }
 
             if (formula is Fn { Name: "=" or ":=" } assignment)
             {
@@ -78,6 +117,7 @@ namespace bits
                     _variables[name.Name] = result.Value;
                     _variables["ans"] = result.Value;
                     result.Note = _note;
+                    Describe(result);
                     return result;
                 }
                 // x^2 = 4 is meant as an equation
@@ -86,9 +126,17 @@ namespace bits
 
             result.Value = Eval(formula, null);
             if (formula is Fn { Args.Length: 2 } n && Special(n.Name) == "n")
-                result.Text = WithDigits(result.Value, (int)((Num)Eval(n.Args[1], null)).N);
-            _variables["ans"] = result.Value;
+                (result.Digits, result.Text) = (true, WithDigits(result.Value, (int)((Num)Eval(n.Args[1], null)).N));
             result.Note = _note;
+            if (_plot != null)
+            {
+                result.Text = _plot;
+                result.IsPlot = true;
+                return result;
+            }
+            _variables["ans"] = result.Value;
+            if (result.Text == null)
+                Describe(result);
             return result;
         }
 
@@ -98,6 +146,10 @@ namespace bits
         {
             if (e is not Fn f)
                 return e.ToString();
+            if (f.Name is "unit" or "unit?")
+                return f.Args[0].ToString();
+            if (f.Name == "quantity")
+                return Raw(f.Args[0]) + " " + Raw(f.Args[1]);
             string Part(Expr a) => a is Fn { Name: "+" or "-" or "*" or "/" or "neg" or "mod" or "and" or "or" or "xor" or "shl" or "shr" or "==" or "<" or ">" } ? "(" + Raw(a) + ")" : Raw(a);
             string op = f.Name switch { "shl" => "<<", "shr" => ">>", "and" => "&", "or" => "|", _ => f.Name };
             if (f.Name == "list") return "{" + string.Join(", ", f.Args.Select(Raw)) + "}";
@@ -123,7 +175,7 @@ namespace bits
         static bool IsSpecial(string name) => Special(name) != null;
 
         /// <summary>Functions that do more than calculate with their arguments.</summary>
-        public static readonly string[] SpecialNames = { "solve", "diff", "integrate", "simplify", "together", "expand", "factor", "sum", "product", "table", "taylor", "n", "if" };
+        public static readonly string[] SpecialNames = { "solve", "diff", "integrate", "simplify", "together", "expand", "factor", "sum", "product", "table", "taylor", "limit", "plot", "n", "if" };
 
         static string Special(string name)
         {
@@ -156,6 +208,8 @@ namespace bits
                     case "i": case "I": return Sym.I;
                     case "true": case "True": return Sym.True;
                     case "false": case "False": return Sym.False;
+                    case "today": return FromDate(DateTime.Today);
+                    case "now": return FromDate(DateTime.Now);
                     case "ans": throw new CalcException("there is no result yet");
                     default: return s;
                 }
@@ -167,9 +221,17 @@ namespace bits
             if (special != null && !_functions.ContainsKey(f.Name))
                 return EvalSpecial(special, f.Args, locals);
 
+            switch (f.Name)
+            {
+                case "quantity": return Quantity(f.Args[0], f.Args[1], locals);
+                case "unit": case "unit?": return EvalUnit(f, locals);
+            }
+
             var a = new Expr[f.Args.Length];
             for (int i = 0; i < a.Length; i++)
                 a[i] = Eval(f.Args[i], locals);
+            if (f.Name is "+" or "-" && AddMonths(a[0], f.Args[1], f.Name == "+" ? 1 : -1) is { } date)
+                return date;
 
             switch (f.Name)
             {
@@ -181,7 +243,7 @@ namespace bits
                 case "neg": return Each(a, v => Make.Neg(v[0]));
                 case "mod" when a[1].IsZero: throw new CalcException("division by zero");
                 case "list": return new Fn("list", a);
-                case "->": return new Fn("->", a);
+                case "->": case "..": return new Fn(f.Name, a);
                 case "==": case "!=": case "<": case ">": case "<=": case ">=": return Compare(f.Name, a[0], a[1]);
                 case "/.":
                     var replaced = a[0];
@@ -201,6 +263,18 @@ namespace bits
                 return Eval(own.Body, inner);
             }
             string name = Functions.Resolve(f.Name) ?? throw new CalcException($"unknown function {f.Name}");
+            if (a.Any(UnitTable.HasUnits))
+                switch (name)
+                {
+                    case "abs" when a.Length == 1: return Order(a[0], Make.Mul(Num.Zero, a[0])) < 0 ? Make.Neg(a[0]) : a[0];
+                    case "min": case "max":
+                        var all = a.Length == 1 && a[0] is Fn { Name: "list" } l ? l.Args : a;
+                        return all.Aggregate((x, y) => Order(y, x) * (name == "min" ? 1 : -1) < 0 ? y : x);
+                    case "unixtime" when AsDate(a[0]) is { } d: return new Num((d.ToUniversalTime().Ticks - DateTime.UnixEpoch.Ticks) / TimeSpan.TicksPerSecond);
+                    case "weekday" when AsDate(a[0]) is { } day: _note = day.DayOfWeek.ToString(); return new Num(day.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)day.DayOfWeek);
+                }
+            if (name == "date")
+                return UnitTable.HasUnits(a[0]) ? a[0] : FromSeconds(a[0]);
             return Functions.Apply(name, a);
         }
 
@@ -225,6 +299,8 @@ namespace bits
                 order = x.CompareTo(y);
             else if (a.Same(b))
                 order = 0;
+            else if ((UnitTable.HasUnits(a) || UnitTable.HasUnits(b)) && Coefficient(Make.Sub(a, b), UnitTable.Dimension(Make.Sub(a, b))) is var c && Numeric.TryEval(c, out _))
+                order = Order(a, b);
             else if (Numeric.TryEval(a, out var u) && Numeric.TryEval(b, out var v) && u.Imaginary == 0 && v.Imaginary == 0)
                 order = Math.Abs(u.Real - v.Real) <= 1e-12 * Math.Max(Math.Abs(u.Real), Math.Abs(v.Real)) ? 0 : u.Real.CompareTo(v.Real);
             if (order == null)
@@ -236,6 +312,15 @@ namespace bits
         static string Variable(Expr e) => e is Sym s ? s.Name : throw new CalcException($"\"{e}\" is no variable");
 
         Expr EvalSpecial(string name, Expr[] args, Dictionary<string, Expr> locals)
+        {
+            // in formulas 2m is 2 times m, not 2 meters
+            bool formula = name is not ("if" or "n");
+            if (formula) _algebra++;
+            try { return EvalSpecialCore(name, args, locals); }
+            finally { if (formula) _algebra--; }
+        }
+
+        Expr EvalSpecialCore(string name, Expr[] args, Dictionary<string, Expr> locals)
         {
             if (args.Length == 0)
                 throw new CalcException($"{name} needs arguments");
@@ -285,6 +370,34 @@ namespace bits
                     if (range.Length > 1)
                         throw new CalcException("integrate expects a formula and {x, from, to}");
                     return Algebra.Simplify(Algebra.Integrate(f, x));
+                }
+
+                case "limit":
+                {
+                    string x;
+                    Expr to;
+                    if (args.Length == 2 && args[1] is Fn { Name: "->" } rule) (x, to) = (Variable(rule.Args[0]), rule.Args[1]);
+                    else if (args.Length == 3) (x, to) = (Variable(args[1]), args[2]);
+                    else throw new CalcException("limit expects a formula and x -> 0");
+                    var limit = Extras.Limit(Eval(args[0], Hold(locals, x)), x, Eval(to, locals), out bool approximate);
+                    if (approximate) _note = "approximate";
+                    return limit;
+                }
+
+                case "plot":
+                {
+                    Expr[] range = args.Length == 2 && args[1] is Fn { Name: "list" } r ? r.Args : args.Skip(1).ToArray();
+                    string x = range.Length > 0 ? Variable(range[0]) : OnlyVariable(Eval(args[0], locals));
+                    if (range.Length != 3 && range.Length > 1)
+                        throw new CalcException("plot expects a formula and {x, from, to}");
+                    double Limit(int i, double missing) => range.Length < 3 ? missing
+                        : Numeric.TryEval(Eval(range[i], locals), out var v) && v.Imaginary == 0 ? v.Real : throw new CalcException("the limits must be numbers");
+                    double from = Limit(1, -10), to = Limit(2, 10);
+                    if (from >= to)
+                        throw new CalcException("the first limit must be smaller");
+                    var functions = Eval(args[0], Hold(locals, x));
+                    _plot = Plot.Draw(functions is Fn { Name: "list" } l ? l.Args : new[] { functions }, x, from, to, ConsoleHelper.Width);
+                    return functions;
                 }
 
                 case "taylor":

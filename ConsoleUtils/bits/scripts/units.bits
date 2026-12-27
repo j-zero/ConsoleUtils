@@ -1,0 +1,116 @@
+# Units for bits. Every unit only says how it becomes the base unit, so each one can be converted into every other.
+#
+#   unit    names = formula       other units may be used
+#   unit    names = (x + 1) K     x is the number, for units that do not start at the same zero
+#   prefix  names = ...           also with prefixes: km, millimeter
+#   data    names = ...           also with binary prefixes: KiB
+#   ... = base                    a new base unit
+#
+# Your own units belong into the file .bitsrc in your home directory, this file is replaced by updates.
+
+# length
+prefix  m, meter, meters, metre, metres = base
+unit    in, inch, inches = 2.54 cm
+unit    ft, foot, feet = 12 inch
+unit    yd, yard, yards = 3 ft
+unit    mi, mile, miles = 1760 yd
+unit    nmi, nauticalmile = 1852 m
+unit    mil, thou = inch/1000
+unit    Å, angstrom = 10^-10 m
+unit    au = 149597870700 m
+prefix  pc, parsec = au*648000/pi
+unit    ly, lightyear, lightyears = 9460730472580800 m
+unit    px, pixel = inch/96
+unit    pt, point = inch/72
+
+# area and volume
+unit    ha, hectare = 10000 m^2
+unit    acre, acres = 4840 yd^2
+prefix  l, L, liter, liters, litre = dm^3
+unit    gal, gallon, gallons = 231 inch^3
+unit    qt, quart = gal/4
+unit    pint, pints = gal/8
+unit    cup, cups = gal/16
+unit    floz = gal/128
+unit    tbsp = floz/2
+unit    tsp = floz/6
+unit    bbl, barrel = 42 gal
+
+# mass
+prefix  g, gram, grams = base
+prefix  t, ton, tonne, tonnes = 1000 kg
+unit    lb, lbs, pound, pounds = 0.45359237 kg
+unit    oz, ounce, ounces = lb/16
+unit    st, stone = 14 lb
+unit    ct, carat = 0.2 g
+prefix  u, Da, dalton = 1.66053906892*10^-27 kg
+
+# time
+prefix  s, sec, second, seconds = base
+unit    min, minute, minutes = 60 s
+unit    h, hr, hour, hours = 60 minute
+unit    d, day, days = 24 h
+unit    week, weeks = 7 d
+unit    month, months = year/12
+unit    yr, year, years = 365.25 d
+prefix  Hz, hertz = 1/s
+unit    rpm = 1/minute
+
+# speed
+unit    kph, kmh = km/h
+unit    mph = mi/h
+unit    kn, knot, knots = nmi/h
+
+# force, pressure, energy, power
+prefix  N, newton = kg*m/s^2
+unit    lbf = lb*9.80665 m/s^2
+unit    kgf, kp = kg*9.80665 m/s^2
+prefix  Pa, pascal = N/m^2
+prefix  bar = 100000 Pa
+unit    atm = 101325 Pa
+unit    mmHg, torr = atm/760
+unit    psi = lbf/inch^2
+prefix  J, joule = N*m
+prefix  cal, calorie = 4.184 J
+prefix  Wh = W*h
+prefix  eV = 1.602176634*10^-19 J
+unit    BTU, btu = 1055.05585262 J
+prefix  W, watt = J/s
+unit    PS = 75 kgf*m/s
+unit    hp = 550 ft*lbf/s
+
+# temperature
+prefix  K, kelvin = base
+unit    °C, degC, celsius = (x + 273.15) K
+unit    °F, degF, fahrenheit = (x + 459.67)*5/9 K
+
+# electricity
+prefix  A, ampere, amps = base
+prefix  C, coulomb = A*s
+prefix  Ah = A*h
+prefix  V, volt, volts = W/A
+prefix  Ω, ohm, ohms = V/A
+prefix  F, farad = C/V
+prefix  H, henry = V*s/A
+prefix  Wb, weber = V*s
+prefix  T, tesla = Wb/m^2
+prefix  S, siemens = A/V
+
+# matter and light
+prefix  mol, mole = base
+prefix  cd, candela = base
+prefix  lm, lumen = cd
+prefix  lx, lux = lm/m^2
+
+# angle, without a dimension
+prefix  rad = 1
+unit    °, deg, degree, degrees = pi/180
+unit    arcmin = °/60
+unit    arcsec = °/3600
+unit    turn, turns = 2*pi
+unit    ppm = 10^-6
+
+# data
+data    bit, bits, b = base
+data    B, byte, bytes = 8 bit
+data    Bd, bps = bit/s

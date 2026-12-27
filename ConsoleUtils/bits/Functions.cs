@@ -11,13 +11,13 @@ namespace bits
         // other names for the same
         static readonly Dictionary<string, string> Aliases = new(StringComparer.OrdinalIgnoreCase)
         {
-            { "arcsin", "asin" }, { "arccos", "acos" }, { "arctan", "atan" }, { "ceiling", "ceil" }, { "fact", "factorial" }, { "int", "trunc" }, { "sgn", "sign" },
+            { "arcsin", "asin" }, { "standarddeviation", "stdev" }, { "avg", "mean" }, { "rotl", "rol" }, { "rotr", "ror" }, { "arccos", "acos" }, { "arctan", "atan" }, { "ceiling", "ceil" }, { "fact", "factorial" }, { "sgn", "sign" },
             { "primeq", "isprime" }, { "factorinteger", "factors" }, { "bitcount", "popcount" }, { "bitlength", "bitlen" }, { "powermod", "modpow" }, { "fib", "fibonacci" },
             { "bitand", "and" }, { "bitor", "or" }, { "bitxor", "xor" }, { "bitnot", "not" }, { "shiftleft", "shl" }, { "shiftright", "shr" },
         };
 
         /// <summary>Name, arguments and explanation, also for the help.</summary>
-        public static readonly string[][] Known =
+        public static readonly string[][] Known = new[]
         {
             new[] { "sin cos tan asin acos atan sinh cosh tanh", "1" },
             new[] { "sqrt cbrt exp ln log2 log10 abs sign floor ceil round trunc", "1" },
@@ -28,7 +28,7 @@ namespace bits
             new[] { "binomial", "2" },
             new[] { "and or xor shl shr", "2" },
             new[] { "not popcount bitlen", "1" },
-        };
+        }.Concat(Extras.Known).ToArray();
 
         public static string Resolve(string name)
         {
@@ -56,7 +56,11 @@ namespace bits
             if (counts == "*" ? a.Length == 0 : !counts.Split(' ').Contains(a.Length.ToString()))
                 throw new CalcException($"{name} expects {(counts == "*" ? "numbers" : counts.Replace(" ", " or ") + (counts == "1" ? " argument" : " arguments"))}");
 
+            if (Extras.Contains(name))
+                return Extras.Apply(name, a);
             var x = a[0];
+            if (a.Length == 1 && (name is "min" or "max" or "gcd" or "lcm") && x is Fn { Name: "list", Args.Length: > 0 } values)
+                return Apply(name, values.Args);
             if (a.Length == 1 && x is Fn { Name: "list" } list) // sqrt({1, 4, 9})
                 return new Fn("list", list.Args.Select(i => Apply(name, i)).ToArray());
 

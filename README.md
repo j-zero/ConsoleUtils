@@ -51,7 +51,7 @@ A release is made from `main` with a tag. The GitHub workflow builds, tests and 
 
 | Tool | Description |
 |---|---|
-| [`bits`](TOOLS.md#bits) | show what a number or text can mean, calculator for formulas |
+| [`bits`](TOOLS.md#bits) | show what a number or text can mean, calculator for formulas, units and dates |
 | [`certy`](TOOLS.md#certy) | show the TLS certificate (and chain) of a host |
 | [`chaos`](TOOLS.md#chaos) | shuffle, sort and de-duplicate lines of text |
 | [`coffee`](TOOLS.md#coffee) | keep the system awake, optionally while running a command |

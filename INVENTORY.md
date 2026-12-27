@@ -46,8 +46,7 @@ The solution is organised in the solution folders *Libraries*, *Tools* and *Prot
 | `hekate` | Windows Credential Manager utility | win | cross, win | 661 |
 | `hexe` | hex viewer | any | cross | 1013 |
 | `img` | render an image in the console | win | cross | 150 |
-| `kb` | console clipboard utility (old, superseded by `kb2`) | win | – | 1520 |
-| `kb2` | console clipboard tool (text, html, rtf, csv, images, files, raw formats), successor of `kb` | win | cross | 1057 |
+| `kb` | console clipboard tool (text, html, rtf, csv, images, files, raw formats) | win | cross | 1057 |
 | `list` | `ls`-like file listing with owner, attributes, MIME info, ADS | win | cross, win | 867 |
 | `log` | note taking / log book in `Documents\LogNote` | win | cross, win | 472 |
 | `mk` | `touch` – create files | any | – | 83 |
@@ -81,7 +80,7 @@ Versions are defined once in `ConsoleUtils/Directory.Packages.props`.
 |---|---|
 | `Mime`, `MimeTypesMap` | `cross.core` (MIME detection), `open` |
 | `System.Management` | `windows.core` |
-| `System.Drawing.Common` | `img`, `kb2` (through Windows Forms) |
+| `System.Drawing.Common` | `img`, `kb` (through Windows Forms) |
 | `System.Diagnostics.EventLog` | `events` |
 | `System.Diagnostics.PerformanceCounter` | `free` |
 | `System.Security.Cryptography.ProtectedData` | `hekate` |
@@ -106,8 +105,8 @@ Run with `dotnet test ConsoleUtils/cross.core.tests`; the CI workflow runs them 
 
 ## Remaining technical debt
 
-* **Tool-specific copies of shared code:** `kb` and `rip` each have their own `FileAndDirectoryFilter.cs` (different API than the one in `windows.core`),
-  `kb` also has its own clipboard/HTML helpers; `events` has its own colour palette `EventColors`.
+* **Tool-specific copies of shared code:** `rip` has its own `FileAndDirectoryFilter.cs` (different API than the one in `windows.core`),
+  `events` has its own colour palette `EventColors`.
 * **Command line handling:** `mk`, `path` and `open` use the raw command line as one path instead of the parsed arguments.
 * **Few tests:** only `cross.core.tests` exists.
 * **CI:** the release job of the workflow has not run on GitHub yet.

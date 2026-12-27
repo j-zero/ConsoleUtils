@@ -149,4 +149,27 @@ public class FileOperationAPIWrapper
                           FileOperationFlags.FOF_NOCONFIRMATION | FileOperationFlags.FOF_NOERRORUI |
                           FileOperationFlags.FOF_SILENT);
     }
+
+    /// <summary>
+    /// Moves to the recycle bin, or deletes for good. Windows asks if something is too big for the recycle bin.
+    /// </summary>
+    /// <returns>True if the file or directory is really gone</returns>
+    public static bool Remove(string path, bool permanently = false)
+    {
+        bool success = permanently
+            ? DeleteCompletelySilent(path)
+            : Recylce(path, FileOperationFlags.FOF_SILENT | FileOperationFlags.FOF_NOCONFIRMATION | FileOperationFlags.FOF_WANTNUKEWARNING);
+        return success && !System.IO.File.Exists(path) && !System.IO.Directory.Exists(path);
+    }
+
+    /// <summary>
+    /// True for the root of a drive, the current directory and every directory above it. They must not be removed.
+    /// </summary>
+    public static bool IsProtected(string path)
+    {
+        string full = System.IO.Path.GetFullPath(path).TrimEnd('\\') + "\\";
+        string root = (System.IO.Path.GetPathRoot(full) ?? "").TrimEnd('\\') + "\\";
+        return full.Equals(root, StringComparison.OrdinalIgnoreCase)
+            || (Environment.CurrentDirectory.TrimEnd('\\') + "\\").StartsWith(full, StringComparison.OrdinalIgnoreCase);
+    }
 }

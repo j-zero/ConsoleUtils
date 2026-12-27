@@ -1,701 +1,728 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Collections.Specialized;
-using System.Drawing;
+﻿using System.Drawing;
 using System.Drawing.Imaging;
-using System.IO;
-using System.Linq;
 using System.Text;
-using System.Windows.Forms;
+using Pastel;
 
 namespace klemmbrett
 {
+    /// <summary>Error that is shown to the user without a stack trace.</summary>
+    internal class UserError : Exception
+    {
+        public UserError(string message) : base(message) { }
+    }
+
     internal class Program
     {
+        static CmdParser cmd;
+        static bool force, quiet, all, trim;
 
-        static int _ErrorLevel = 0;
-        static bool force = false;
-        static bool silent = false;
+        static readonly string color1 = ColorTheme.Default1;
+        static readonly string color2 = ColorTheme.Default2;
 
-        [STAThread]
+        enum Kind { Text, Html, Rtf, Csv }
+
+        [STAThread] // the clipboard needs a single threaded apartment
         static int Main(string[] args)
         {
-            if (args.Length == 0)
+            Console.OutputEncoding = Encoding.UTF8;
+
+            cmd = new CmdParser(OldSpelling(args))
             {
-                // Read STDIN
-                if (Console.IsInputRedirected)
-                {
-                    using (Stream s = Console.OpenStandardInput())
-                    {
-                        using (StreamReader reader = new StreamReader(s))
-                        {
-                            Clipboard.SetText(reader.ReadToEnd());
-                        }
-                    }
-                }
-                else
-                {
-                    _Show(null, true);
-                }
-            }
-            else
-            {
-                string command = args[0];
-                string[] parameters = args.Skip(1).ToArray();
+                { "help", "h", CmdCommandTypes.VERB, "Show this help" },
+                { "show", "", CmdCommandTypes.VERB, "Show what is on the clipboard" },
+                { "info", "", CmdCommandTypes.VERB, "List all clipboard formats with their size" },
+                { "get", "", CmdCommandTypes.VERB, "Write the clipboard to stdout (text, html, rtf, csv, files)" },
+                { "string", "s", CmdCommandTypes.VERB, "Copy the arguments as text" },
+                { "text", "t", CmdCommandTypes.VERB, "Copy text from a file or stdin / write the text" },
+                { "unicode", "u", CmdCommandTypes.VERB, "Same as text" },
+                { "html", "", CmdCommandTypes.VERB, "Copy HTML from a file or stdin / write the HTML" },
+                { "rtf", "", CmdCommandTypes.VERB, "Copy RTF from a file or stdin / write the RTF" },
+                { "csv", "", CmdCommandTypes.VERB, "Copy CSV from a file or stdin / write the CSV" },
+                { "image", "i", CmdCommandTypes.VERB, "Copy an image file / show image information" },
+                { "path", "P", CmdCommandTypes.VERB, "Copy the full path of files (or the current directory)" },
+                { "copy", "cp", CmdCommandTypes.VERB, "Copy files and directories to the clipboard" },
+                { "cut", "", CmdCommandTypes.VERB, "Cut files and directories to the clipboard" },
+                { "paste", "p", CmdCommandTypes.VERB, "Paste files into a directory (or write the text)" },
+                { "move", "mv", CmdCommandTypes.VERB, "Paste files and remove the originals" },
+                { "save", "S", CmdCommandTypes.VERB, "Save the clipboard to a file: save [format] <file>" },
+                { "load", "L", CmdCommandTypes.VERB, "Copy a file, the type is chosen by its extension" },
+                { "remove", "rm", CmdCommandTypes.VERB, "Move files to the recycle bin (--force: delete for good)" },
+                { "raw", "", CmdCommandTypes.VERB, "Write the raw data of one format" },
+                { "dump", "", CmdCommandTypes.VERB, "Hex dump of all formats" },
+                { "clear", "", CmdCommandTypes.VERB, "Empty the clipboard" },
 
-                if(command == "force")
-                {
-                    force = true;
-                    if (args.Length > 1)
-                    {
-                        command = args[1];
-                        parameters = args.Skip(2).ToArray();
-                    }
-                    else
-                    {
-                        Die($"May the force be with you!", 255);
-                    }
+                { "force", "f", CmdCommandTypes.FLAG, "Overwrite files, create directories, remove: no recycle bin" },
+                { "quiet", "q", CmdCommandTypes.FLAG, "No messages" },
+                { "all", "a", CmdCommandTypes.FLAG, "show: also HTML/RTF/CSV, get html: with CF_HTML header" },
+                { "trim", "", CmdCommandTypes.FLAG, "Remove the trailing line break of the input" },
+                { "as", "", CmdCommandTypes.PARAMETER, new CmdParameters() {
+                    { CmdParameterTypes.STRING, null }
+                }, "raw: hex, bin, ascii, utf8, utf16 or bytes" },
 
-                }
-
-                if (command == "string" || command == "s")
-                {
-                    _String(parameters);
-                }
-                else if (command == "path" || command == "P")
-                {
-                    _Path(parameters);
-                }
-                else if (command == "copy" || command == "cp")
-                {
-                    _Copy(parameters);
-                }
-                else if (command == "unicode" || command == "u")
-                {
-                    _Text(parameters, TextDataFormat.UnicodeText);
-                }
-                else if (command == "text" || command == "t")
-                {
-                    _Text(parameters,TextDataFormat.Text);
-                }
-                else if (command == "html")
-                {
-                    _Text(parameters, TextDataFormat.Html);
-                }
-                else if (command == "rtf")
-                {
-                    _Text(parameters, TextDataFormat.Rtf);
-                }
-                else if (command == "csv")
-                {
-                    _Text(parameters, TextDataFormat.CommaSeparatedValue);
-                }
-                else if (command == "unicode")
-                {
-                    _Text(parameters, TextDataFormat.UnicodeText);
-                }
-                else if (command == "image" || command == "i")
-                {
-                    _Image(parameters);
-                }
-                else if (command == "save" || command == "S")
-                {
-                    _Save(parameters);
-                }
-                else if (command == "load" || command == "L")
-                {
-                    _Load(parameters);
-                }
-                else if (command == "paste" || command == "p")
-                {
-                    _Paste(parameters, false);
-                }
-                else if (command == "move" || command == "mv")
-                {
-                    _Paste(parameters, true);
-                }
-                else if (command == "remove" || command == "rm" || command == "delete" || command == "del")
-                {
-                    _Delete(parameters);
-                }
-                else if (command == "show")
-                {
-                    _Show(parameters, false);
-                }
-                else if (command == "raw")
-                {
-                    _Raw(parameters);
-                }
-                else if (command == "info")
-                {
-                    _Info(parameters);
-                }
-                else if (command == "help" || command == "--help" || command == "-h")
-                {
-                    WriteLine("[force] string|s path|P, copy|cp, text|t, html, rtf, csv, unicode, image|i, save|S, load|L, paste|p, move|mv, remove|rm|delete|del, show, raw, help");
-                }
-                else
-                {
-                    WriteError($"{command}? Wat?", 255);
-                    //_Load(new string[] { command });  // load file per default
-                }
-            }
-            return _ErrorLevel;
-        }
-
-        #region Functions
-
-        static void _Load(string[] p)
-        {
-            string path = null;
-            string ext = null;
-
-            if (p.Length == 1)
-            {
-                path = Path.GetFullPath(p[0]);
-                string dotExt = Path.GetExtension(path);
-                if (dotExt != string.Empty)
-                    ext = dotExt.Substring(1);
-
-                switch (ext)
-                {
-                    case "html":
-                    case "htm":
-                        _Text(new string[] { path }, TextDataFormat.Html);
-                        break;
-                    case "rtf":
-                        _Text(new string[] { path }, TextDataFormat.Rtf);
-                        break;
-                    case "csv":
-                        _Text(new string[] { path }, TextDataFormat.CommaSeparatedValue);
-                        break;
-                    case "png":
-                    case "jpg":
-                    case "jpeg":
-                    case "gif":
-                    case "bmp":
-                    case "tif":
-                    case "tiff":
-                        _Image(new string[] { path });
-                        break;
-                    default:
-                        _Text(new string[] { path });
-                        break;
-
-                }
-            }
-        }
-
-        static void _Save(string[] p)
-        {
-            string path = null;
-            string ext = null;
-
-            bool overwrite = false;
-
-
-            if (p.Length == 1)
-            {
-                path = Path.GetFullPath(p[0]);
-                string dotExt = Path.GetExtension(path);
-                if (dotExt != string.Empty)
-                    ext = dotExt.Substring(1);
-
-            }
-            else if(p.Length == 2)
-            {
-                path = Path.GetFullPath(p[1]);
-
-                if ((p[0] == "force" || p[0] == "f"))
-                {
-                    string dotExt = Path.GetExtension(path);
-                    if (dotExt != string.Empty)
-                        ext = dotExt.Substring(1);
-
-                    overwrite = true;
-                }
-                else
-                    ext = p[0];
-
-            }
-            else if (p.Length == 3)
-            {
-                path = Path.GetFullPath(p[2]);
-                ext = p[1];
-
-                if ((p[0] == "force" || p[0] == "f"))
-                    overwrite = true;
-            }
-            else
-            {
-                WriteError("Wat?", 255);
-                return;
-            }
-
-            string data = null;
-
-            if(File.Exists(path) && !overwrite)
-            {
-                WriteError("File already exists. Use the force!");
-                return;
-            }
-
-            if (ClipboardHelper.ContainsText())
-            {
-                switch (ext)
-                {
-                    case "html":
-                    case "htm":
-                        data = Clipboard.GetText(TextDataFormat.Html);
-                        File.WriteAllText(path, ExtractBetweenTwoStrings(data, "<!--StartFragment-->", "<!--EndFragment-->", false, false),Encoding.Default);
-                        WriteLine($"Saved HTML to \"{path}\"");
-                        break;
-                    case "rtf":
-                        data = Clipboard.GetText(TextDataFormat.Text);
-                        File.WriteAllText(path, data, Encoding.Default);
-                        WriteLine($"Saved {data.Length} bytes to \"{path}\"");
-                        break;
-                    case "csv":
-                        data = Clipboard.GetText(TextDataFormat.CommaSeparatedValue);
-                        File.WriteAllText(path, data, Encoding.Default);
-                        WriteLine($"Saved {data.Length} bytes to \"{path}\"");
-                        break;
-                    default:
-                        data = Clipboard.GetText(TextDataFormat.Text);
-                        File.WriteAllText(path, data, Encoding.Default);
-                        WriteLine($"Saved {data.Length} bytes to \"{path}\"");
-                        break;
-                }
-
-            }
-            else if (ClipboardHelper.ContainsImage())
-            {
-                Image i = Clipboard.GetImage();
-                switch (ext)
-                {
-                    case "png":
-                        i.Save(path, ImageFormat.Png);
-                        WriteLine($"Saved PNG to \"{path}\"");
-                        break;
-                    case "jpg":
-                    case "jpeg":
-                        i.Save(path, ImageFormat.Jpeg);
-                        WriteLine($"Saved JPEG to \"{path}\"");
-                        break;
-                    case "gif":
-                        i.Save(path, ImageFormat.Gif);
-                        WriteLine($"Saved GIF to \"{path}\"");
-                        break;
-                    case "bmp":
-                        i.Save(path, ImageFormat.Bmp);
-                        WriteLine($"Saved Bitmap to \"{path}\"");
-                        break;
-                    case "tif":
-                    case "tiff":
-                        i.Save(path, ImageFormat.Tiff);
-                        WriteLine($"Saved TIFF to \"{path}\"");
-                        break;
-                    default:
-                        i.Save(path, ImageFormat.Png);
-                        WriteLine($"Saved PNG to \"{path}\"");
-                        break;
-                }
-            }
-            else
-            {
-                    Console.WriteLine("No data!");
-            }
-        }
-
-        static void _Image(string[] p)
-        {
-            string path = Path.GetFullPath(p[0]);
-            if (File.Exists(path))
-            {
-                Image i = new Bitmap(path);
-                Clipboard.SetImage(i);
-            }
-            else
-            {
-                WriteError($"File \"{path}\" not found!");
-            }
-        }
-
-        static void _Text(string[] p, TextDataFormat format = TextDataFormat.Text)
-        {
-
-            if(p == null || p.Length == 0)
-            {
-                if(format == TextDataFormat.Rtf && ClipboardHelper.ContainsText(TextDataFormat.Rtf))
-                {
-                    string content = Clipboard.GetText(format);
-                    Write(content);
-                }
-                else if (format == TextDataFormat.Html && ClipboardHelper.ContainsText(TextDataFormat.Html))
-                {
-                    string content = Clipboard.GetText(TextDataFormat.Text);
-                    content = ExtractBetweenTwoStrings(content, "<!--StartFragment-->", "<!--EndFragment-->", false, false);
-                    
-                    Write(content);
-                }
-                else
-                {
-                    string content = Clipboard.GetText();
-                    Write(content);
-                }
-
-                if(format == TextDataFormat.Text || format == TextDataFormat.Text)
-                {
-                    string content = Clipboard.GetText(format);
-
-                }
-                    
-
-            }
-            else if (p.Length == 1)
-            {
-                string path = Path.GetFullPath(p[0]);
-                if (File.Exists(path))
-                {
-                    string fileStr = File.ReadAllText(path);
-                    if (format == TextDataFormat.Html)
-                    {
-                        // TODO, copy plaintext from html
-                        HTMLHelper.CopyToClipboard(fileStr, fileStr);
-                    }
-                    else
-                    {
-                        Clipboard.SetText(fileStr, format);
-                    }
-                }
-                else
-                {
-                    WriteError($"File \"{path}\" not found!");
-                }
-            }
-        }
-
-        static void _Copy(string[] p)
-        {
-            // copy files to clipyboard
+                { "args", "", CmdCommandTypes.MULTIPE_PARAMETER, new CmdParameters() {
+                    { CmdParameterTypes.STRING, null }
+                }, "Arguments" },
+            };
+            cmd.DefaultParameter = "args";
 
             try
             {
-                StringCollection files = FileAndDirectoryFilter.Get(p, FileAndDirectoryFilter.FileAndDirectoryMode.Directories | FileAndDirectoryFilter.FileAndDirectoryMode.Files);
-                
-                if (files.Count > 0)
-                {
-                    
-                    Clipboard.SetFileDropList(files);
-                    WriteLine($"{files.Count} entries copied.");
-                   
-                }
-                else
-                {
-                    foreach(string file in p)
-                        WriteError($"\"{file}\" not found!");
-                }
-            
-            }
-            catch(Exception ex)
-            {
-                WriteError($"Error {ex.Message}");
-            }
+                cmd.Parse();
+                force = cmd.HasFlag("force");
+                quiet = cmd.HasFlag("quiet");
+                all = cmd.HasFlag("all");
+                trim = cmd.HasFlag("trim");
 
+                return Run(Arguments());
+            }
+            catch (UserError ex)
+            {
+                ConsoleHelper.WriteError(ex.Message);
+                return 1;
+            }
+            catch (ArgumentException ex)
+            {
+                ConsoleHelper.WriteError(ex.Message);
+                return 2;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception
+                                          or System.Runtime.InteropServices.ExternalException or OutOfMemoryException)
+            {
+                ConsoleHelper.WriteError(ex.Message);
+                return 1;
+            }
         }
 
-        static void _Delete(string[] p)
+        /// <summary>The first kb had "kb force save ..." and more names for some commands, old scripts still use them.</summary>
+        static string[] OldSpelling(string[] args)
         {
-            try
-            {
-                StringCollection files = FileAndDirectoryFilter.Get(p, FileAndDirectoryFilter.FileAndDirectoryMode.Directories | FileAndDirectoryFilter.FileAndDirectoryMode.Files);
-                foreach (var file in files)
-                    if (force)
-                        FileOperationAPIWrapper.DeleteCompletelySilent(file);
-                    else
-                        FileOperationAPIWrapper.Recylce(file);
-            }
-            catch (Exception ex)
-            {
-                WriteError($"Error {ex.Message}");
-            }
-
+            if (args.Length > 1 && args[0] == "force")
+                args = args.Skip(1).Append("--force").ToArray();
+            if (args.Length > 0 && args[0] is ("delete" or "del"))
+                args[0] = "remove";
+            return args;
         }
 
+        static string[] Arguments() => cmd["args"].Strings.Where(s => s != null).ToArray();
 
-        static void _Paste(string[] p, bool move)
+        static int Run(string[] a)
         {
-            if (ClipboardHelper.ContainsFileDropList())
+            switch (cmd.FirstVerb)
             {
-                foreach (string source in Clipboard.GetFileDropList())
-                {
-                    var destination = Path.Combine(Environment.CurrentDirectory, Path.GetFileName(source));
-
-                    if (p.Length > 0)
-                    {
-                        destination = p[0];
-
-                        if (!Directory.Exists(p[0]) && force)
-                            Directory.CreateDirectory(p[0]);
-                    }
- 
-                    WriteLine($"\"{source}\" -> \"{destination}\"");
-
-                    if (source == destination)
-                    {
-                        WriteError("Same files? Fuckup?");
-                        return;
-                    }
-                    if (!File.Exists(source))
-                    {
-                        WriteError("Source is gone :(");
-                        return;
-                    }
-                    /*
-                    if (!Directory.Exists(destination))         // fix!
-                    {
-                        WriteError("Destination not found.");
-                        return;
-                    }
-                    */
-                    try
-                    {
-                        
-
-                        File.Copy(source, destination, force);
-                        if (move)
-                            File.Delete(source);
-                    }
-                    catch(IOException iox)
-                    {
-                        string ignore = iox.Message;
-                        WriteError("File already exists. Use the force!");
-                        //WriteError(iox.Message);
-                    }
-                    catch (Exception ex)
-                    {
-                        WriteError(ex.Message);
-                    }
-                }
-            }
-            else
-            {
-                WriteError("No pastable content!");
-            }
-        }
-        static void _Info(string[] p)
-        {
-            var data = Clipboard.GetDataObject();
-            string[] formats = data.GetFormats();
-
-            Console.WriteLine("Formats:");
-            foreach (string f in formats)
-            {
-                Console.WriteLine($"\t{f}");
-            }
-            //WriteError("???", 255);
-        }
-        static object _Raw(string[] p)
-        {
-            if (p.Length != 0)
-            {
-                string format = p[0];
-                object returnObject = null;
-                if (Clipboard.ContainsData(format))
-                {
-                    returnObject = Clipboard.GetData(format);
-                    Console.WriteLine("Type: " + returnObject.GetType().ToString());
-                }
-                else
-                {
-                    Console.WriteLine($"Format \"{format}\" not found!?");
-                }
-                return returnObject;
-            }
-            WriteError("???", 255);
-            return null;
-        }
-
-        public static void BinDump(byte[] bytes, int lineLength)
-        {
-            if (bytes == null) return;
-
-
-            for (int i = 0; i < bytes.Length; i += lineLength)
-            {
-                string line = "";
-                for (int j = 0; j < lineLength; j++)
-                {
-                    if (!(i + j >= bytes.Length))
-                    {
-                        byte b = bytes[i + j];
-                        line += ("" + (b < 32 ? '·' : (char)b));
-                    }
-                    else
-                    {
-                        line += " ";
-                    }
-                }
-                Console.WriteLine(line);
+                case null:
+                    if (a.Length > 0)
+                        return Load(a);                                   // kb file.png
+                    if (Console.IsInputRedirected)
+                        return TextVerb(Kind.Text, a);                    // echo hello | kb
+                    return Show();
+                case "help": return Help();
+                case "show": return Show();
+                case "info": return Info();
+                case "get": return Get(a);
+                case "string": return CopyString(a);
+                case "text":
+                case "unicode": return TextVerb(Kind.Text, a);
+                case "html": return TextVerb(Kind.Html, a);
+                case "rtf": return TextVerb(Kind.Rtf, a);
+                case "csv": return TextVerb(Kind.Csv, a);
+                case "image": return ImageVerb(a);
+                case "path": return CopyPath(a);
+                case "copy": return CopyFiles(a, false);
+                case "cut": return CopyFiles(a, true);
+                case "paste": return Paste(a, false);
+                case "move": return Paste(a, true);
+                case "save": return Save(a);
+                case "remove": return Remove(a);
+                case "load": return Load(a);
+                case "raw": return Raw(a);
+                case "dump": return Dump();
+                case "clear": Clip.Clear(); Message("Clipboard cleared."); return 0;
+                default: throw new UserError($"Unknown command \"{cmd.FirstVerb}\".");
             }
         }
 
-        static void _String(string[] p)
+        // ---- output helpers ------------------------------------------------------------------
+
+        static void Message(string text)
         {
-            string str = p[0];
-            Clipboard.SetText(str);
+            if (!quiet)
+                Console.WriteLine(text);
         }
 
-        static void _Path(string[] p)
-        {
-            if(p.Length == 0)
-                Clipboard.SetText(Environment.CurrentDirectory);
-            else
-            {
-                string path = Path.GetFullPath(p[0]);
-                Clipboard.SetText(path);
-            }
-        }
-
-        static void _Show(string[] p, bool headless)
-        {
-
-
-
-
-
-            if (Clipboard.ContainsText(TextDataFormat.Html))
-
-                Clipboard.GetText(TextDataFormat.Html);
-
-            if (ClipboardHelper.ContainsText(TextDataFormat.Rtf))
-            {
-                if (!headless) WriteHeader("RTF:");
-                _Text(null);
-            }
-            if (ClipboardHelper.ContainsText(TextDataFormat.CommaSeparatedValue))
-            {
-                if (!headless) WriteHeader("CSV:");
-                _Text(null);
-            }
-            if (ClipboardHelper.ContainsText(TextDataFormat.Html))
-            {
-                if (!headless) WriteHeader("HTML:");
-                _Text(null);
-            }
-            if (ClipboardHelper.ContainsText())
-            {
-                if (!headless) WriteHeader("Text:");
-                Write(Clipboard.GetText(TextDataFormat.Text));
-                //Write(Clipboard.GetText());
-            }
-            if (ClipboardHelper.ContainsImage())
-            {
-                Image i = Clipboard.GetImage();
-
-                WriteHeader($"Image ({i.Width}x{i.Height} {i.HorizontalResolution}dpi)");
-
-                //Image r = ASCIIConverter.ResizeImageKeepAspect(i, Console.WindowWidth, 1000);
-                //Console.WriteLine(ASCIIConverter.GrayscaleImageToASCII(r));
-            }
-            if (ClipboardHelper.ContainsFileDropList())
-            {
-                WriteHeader("Files/Directories:");
-                foreach (string source in Clipboard.GetFileDropList())
-                {
-                    bool isFile = File.Exists(source);
-                    bool isDir = Directory.Exists(source);
-
-                    string info = "";
-
-                    if (isFile)
-                        info = "f";
-                    else if (isDir)
-                        info = "d";
-
-
-                    Write($"{info} ");
-                    WriteLine($"{source}", isFile || isDir ? ConsoleColor.Green : ConsoleColor.Red);
-                }
-            }
-            else
-            {
-                //WriteHeader("Unknown clipboard content!");
-            }
-        }
-
-        #endregion
-
-        #region Helper
-        // https://stackoverflow.com/a/68299877
-        public static string ExtractBetweenTwoStrings(string FullText, string StartString, string EndString, bool IncludeStartString, bool IncludeEndString)
-        {
-            try
-            {
-                int Pos1 = FullText.IndexOf(StartString) + StartString.Length; int Pos2 = FullText.IndexOf(EndString, Pos1); return ((IncludeStartString) ? StartString : "")
-                  + FullText.Substring(Pos1, Pos2 - Pos1) + ((IncludeEndString) ? EndString : "");
-            }
-            catch { return ""; }
-        }
-
-        static void WriteDebug(string msg)
-        {
-            Console.WriteLine($"DEBUG:{msg}", ConsoleColor.Magenta);
-        }
-
-        static void Write(string Message)
-        {
-            if (silent) return;
-            Console.ResetColor();
-            Console.Write(Message);
-        }
-        static void Write(string Message, ConsoleColor color)
-        {
-            if (silent) return;
-            Console.ForegroundColor = color;
-            Console.Write(Message);
-            Console.ResetColor();
-        }
-
-        static void WriteLine(string Message)
-        {
-            Write(Message + Environment.NewLine);
-        }
-
-        static void WriteLine(string Message, ConsoleColor color)
-        {
-            Write(Message + Environment.NewLine, color);
-        }
-
-        static void WriteError(string Message, int ErrorLevel = 1)
-        {
-            WriteLine(Message, ConsoleColor.Red);
-            _ErrorLevel = ErrorLevel;
-        }
-
-        static void Die(string Message, int ErrorLevel)
-        {
-            WriteError(Message, ErrorLevel);
-            Environment.Exit(ErrorLevel);
-        }
-        static void WriteHeader(string Message)
+        static void Header(string text)
         {
             if (!Console.IsOutputRedirected)
-                WriteLine(Message, ConsoleColor.Cyan);
-            
+                Console.WriteLine(text.Pastel(color1));
         }
 
-        static byte[] GetBytesFromClipboardRaw()
+        static void WriteContent(string text)
         {
-            DataObject retrievedData = Clipboard.GetDataObject() as DataObject;
-            if (retrievedData == null || !retrievedData.GetDataPresent("rawbinary", false))
-                return null;
-            MemoryStream byteStream = retrievedData.GetData("rawbinary", false) as MemoryStream;
-            if (byteStream == null)
-                return null;
-            return byteStream.ToArray();
+            Console.Out.Write(text);
+            if (!Console.IsOutputRedirected && !text.EndsWith('\n'))
+                Console.WriteLine();
         }
 
-        #endregion
+        static string Size(long bytes) => bytes < 0 ? "-" : UnitHelper.CalculateHumanReadableSize((ulong)bytes);
+
+        // ---- input helpers -------------------------------------------------------------------
+
+        static string ReadFileText(string path)
+        {
+            var bytes = File.ReadAllBytes(path);
+            try
+            {
+                return new UTF8Encoding(false, true).GetString(bytes).TrimStart('﻿');
+            }
+            catch (DecoderFallbackException)
+            {
+                return Encoding.Latin1.GetString(bytes); // legacy ANSI file
+            }
+        }
+
+        static string ReadStdin()
+        {
+            using var reader = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
+            return reader.ReadToEnd();
+        }
+
+        /// <summary>Text from the file argument or from stdin; null if there is no input at all.</summary>
+        static string ReadInput(string[] a)
+        {
+            string text = null;
+            if (a.Length > 0)
+            {
+                var path = Path.GetFullPath(a[0]);
+                if (!File.Exists(path))
+                    throw new UserError($"File \"{path}\" not found. (To copy text from the command line use: kb string \"...\")");
+                text = ReadFileText(path);
+            }
+            else if (Console.IsInputRedirected)
+            {
+                text = ReadStdin();
+            }
+
+            if (text != null && trim)
+                text = text.TrimEnd('\r', '\n');
+            return text;
+        }
+
+        /// <summary>Resolves files, directories and wildcards to full paths.</summary>
+        static List<string> ResolvePaths(string[] patterns, out List<string> missing)
+        {
+            var found = new List<string>();
+            missing = new List<string>();
+            foreach (var pattern in patterns)
+            {
+                var full = Path.GetFullPath(pattern);
+                if (pattern.Contains('*') || pattern.Contains('?'))
+                {
+                    var dir = Path.GetDirectoryName(full) ?? Environment.CurrentDirectory;
+                    var hits = Directory.Exists(dir)
+                        ? Directory.EnumerateFileSystemEntries(dir, Path.GetFileName(full)).ToList()
+                        : new List<string>();
+                    if (hits.Count == 0)
+                        missing.Add(pattern);
+                    found.AddRange(hits);
+                }
+                else if (File.Exists(full) || Directory.Exists(full))
+                {
+                    found.Add(full.Length > 3 ? full.TrimEnd('\\', '/') : full);
+                }
+                else
+                {
+                    missing.Add(pattern);
+                }
+            }
+            return found.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        // ---- commands: read ------------------------------------------------------------------
+
+        static int Show()
+        {
+            var files = Clip.GetFiles(out bool cut);
+            bool shown = false;
+
+            if (files.Count > 0)
+            {
+                Header(cut ? "Files/Directories (cut):" : "Files/Directories (copied):");
+                foreach (var f in files)
+                {
+                    bool isFile = File.Exists(f), isDir = Directory.Exists(f);
+                    string marker = isFile ? "f" : isDir ? "d" : "?";
+                    string color = isDir ? ColorTheme.Directory : isFile ? ColorTheme.File : ColorTheme.Error1;
+                    Console.WriteLine($"{marker.Pastel(ColorTheme.Comment)} {f.Pastel(color)}");
+                }
+                shown = true;
+            }
+            else if (Clip.HasText)
+            {
+                Header("Text:");
+                WriteContent(Clip.GetText());
+                shown = true;
+            }
+
+            if (Clip.HasImage)
+            {
+                using var image = Clip.GetImage();
+                Header(image == null ? "Image" : $"Image ({image.Width}x{image.Height}, {image.HorizontalResolution:0}dpi):");
+                shown = true;
+            }
+
+            if (all)
+            {
+                if (Clip.HasHtml) { Header("HTML:"); WriteContent(Clip.GetHtmlFragment()); shown = true; }
+                if (Clip.HasRtf) { Header("RTF:"); WriteContent(Clip.GetRtf()); shown = true; }
+                if (Clip.HasCsv) { Header("CSV:"); WriteContent(Clip.GetCsv()); shown = true; }
+            }
+
+            if (!shown)
+                Message(Clip.IsEmpty ? "The clipboard is empty." : "The clipboard has no text, image or files. Use \"kb info\" to see its formats.");
+            return 0;
+        }
+
+        static int Info()
+        {
+            var formats = NativeClipboard.List(true);
+            if (formats.Count == 0)
+            {
+                Message("The clipboard is empty.");
+                return 0;
+            }
+
+            Console.WriteLine($"{"ID".PadRight(8)}{"Size".PadLeft(10)}  Format".Pastel(ColorTheme.Comment));
+            foreach (var f in formats)
+                Console.WriteLine($"{("0x" + f.Id.ToString("X4")).PadRight(8).Pastel(color2)}{Size(f.Size).PadLeft(10)}  {f.Name.Pastel(color1)}");
+            return 0;
+        }
+
+        static int Get(string[] a)
+        {
+            string what = a.Length > 0 ? a[0].ToLowerInvariant() : "text";
+            switch (what)
+            {
+                case "text":
+                case "unicode": return GetText(Kind.Text);
+                case "html": return GetText(Kind.Html);
+                case "rtf": return GetText(Kind.Rtf);
+                case "csv": return GetText(Kind.Csv);
+                case "files":
+                case "file":
+                    var files = Clip.GetFiles(out _);
+                    if (files.Count == 0)
+                        throw new UserError("The clipboard contains no files.");
+                    foreach (var f in files)
+                        Console.WriteLine(f);
+                    return 0;
+                default:
+                    throw new UserError($"Unknown format \"{a[0]}\". Use text, html, rtf, csv or files (for other formats see: kb raw).");
+            }
+        }
+
+        static int GetText(Kind kind)
+        {
+            switch (kind)
+            {
+                case Kind.Text:
+                    if (!Clip.HasText) throw new UserError("The clipboard contains no text.");
+                    WriteContent(Clip.GetText());
+                    break;
+                case Kind.Html:
+                    if (!Clip.HasHtml) throw new UserError("The clipboard contains no HTML.");
+                    WriteContent(all ? Clip.GetHtmlRaw() : Clip.GetHtmlFragment());
+                    break;
+                case Kind.Rtf:
+                    if (!Clip.HasRtf) throw new UserError("The clipboard contains no RTF.");
+                    WriteContent(Clip.GetRtf());
+                    break;
+                case Kind.Csv:
+                    if (!Clip.HasCsv) throw new UserError("The clipboard contains no CSV.");
+                    WriteContent(Clip.GetCsv());
+                    break;
+            }
+            return 0;
+        }
+
+        static int Raw(string[] a)
+        {
+            if (a.Length == 0)
+                throw new UserError("Which format? Give the id or the name, see \"kb info\". Example: kb raw 0x0D --as utf16");
+
+            uint id = NativeClipboard.FindFormat(a[0])
+                ?? throw new UserError($"Format \"{a[0]}\" is not on the clipboard. See \"kb info\".");
+            byte[] bytes = NativeClipboard.GetBytes(id)
+                ?? throw new UserError($"Format {NativeClipboard.GetFormatName(id)} has no readable data (it is a handle).");
+
+            string mode = cmd["as"].String?.ToLowerInvariant() ?? (Console.IsOutputRedirected ? "bytes" : "hex");
+            switch (mode)
+            {
+                case "hex": ConsoleHelper.HexDump(bytes); break;
+                case "bin": ConsoleHelper.BinDump(bytes); break;
+                case "ascii": WriteContent(Encoding.ASCII.GetString(bytes).TrimEnd('\0')); break;
+                case "utf8": WriteContent(Encoding.UTF8.GetString(bytes).TrimEnd('\0')); break;
+                case "utf16":
+                case "unicode": WriteContent(Encoding.Unicode.GetString(bytes).TrimEnd('\0')); break;
+                case "bytes":
+                    using (var stdout = Console.OpenStandardOutput())
+                        stdout.Write(bytes, 0, bytes.Length);
+                    break;
+                default: throw new UserError($"Unknown output \"{mode}\", use hex, bin, ascii, utf8, utf16 or bytes.");
+            }
+            return 0;
+        }
+
+        static int Dump()
+        {
+            var formats = NativeClipboard.List(true);
+            if (formats.Count == 0)
+            {
+                Message("The clipboard is empty.");
+                return 0;
+            }
+            foreach (var f in formats)
+            {
+                Console.WriteLine($"0x{f.Id:X4}: {f.Name} ({Size(f.Size)})".Pastel(color1));
+                var bytes = NativeClipboard.GetBytes(f.Id);
+                if (bytes == null)
+                    Console.WriteLine("  (no data, handle)".Pastel(ColorTheme.Comment));
+                else
+                    ConsoleHelper.HexDump(bytes);
+                Console.WriteLine();
+            }
+            return 0;
+        }
+
+        // ---- commands: write -----------------------------------------------------------------
+
+        static int CopyString(string[] a)
+        {
+            if (a.Length == 0)
+                throw new UserError("Nothing to copy. Usage: kb string \"some text\"");
+            string text = string.Join(" ", a);
+            Clip.SetText(text);
+            Message($"Copied {text.Length} characters.");
+            return 0;
+        }
+
+        static int TextVerb(Kind kind, string[] a)
+        {
+            string input = ReadInput(a);
+            if (input == null)
+                return GetText(kind); // nothing to copy, so show what is there
+            if (input.Length == 0)
+                throw new UserError("The input is empty, the clipboard was not changed.");
+
+            switch (kind)
+            {
+                case Kind.Text: Clip.SetText(input); break;
+                case Kind.Html: Clip.SetHtml(input); break;
+                case Kind.Rtf: Clip.SetRtf(input); break;
+                case Kind.Csv: Clip.SetCsv(input); break;
+            }
+            Message($"Copied {input.Length} characters as {kind.ToString().ToUpperInvariant()}.");
+            return 0;
+        }
+
+        static void CopyImageFile(string path)
+        {
+            if (!File.Exists(path))
+                throw new UserError($"File \"{path}\" not found.");
+            try
+            {
+                using var file = Image.FromFile(path);
+                using var copy = new Bitmap(file); // the file stays unlocked
+                Clip.SetImage(copy);
+                Message($"Copied image {copy.Width}x{copy.Height}.");
+            }
+            catch (OutOfMemoryException)
+            {
+                throw new UserError($"\"{path}\" is not a supported image.");
+            }
+        }
+
+        static int ImageVerb(string[] a)
+        {
+            if (a.Length > 0)
+            {
+                CopyImageFile(Path.GetFullPath(a[0]));
+                return 0;
+            }
+
+            if (!Clip.HasImage)
+                throw new UserError("The clipboard contains no image. Usage: kb image file.png");
+            using var image = Clip.GetImage();
+            Console.WriteLine($"Image {image.Width}x{image.Height}, {image.HorizontalResolution:0}dpi. Save it with: kb save file.png");
+            return 0;
+        }
+
+        static int CopyPath(string[] a)
+        {
+            string text = a.Length == 0
+                ? Environment.CurrentDirectory
+                : string.Join(Environment.NewLine, a.Select(Path.GetFullPath));
+            Clip.SetText(text);
+            Message($"Copied {(a.Length == 0 ? "current directory" : a.Length + " path(s)")}.");
+            return 0;
+        }
+
+        static int CopyFiles(string[] a, bool cut)
+        {
+            if (a.Length == 0)
+                throw new UserError($"Which files? Usage: kb {(cut ? "cut" : "copy")} file [file ...]  (wildcards are possible)");
+
+            var files = ResolvePaths(a, out var missing);
+            foreach (var m in missing)
+                ConsoleHelper.WriteError($"\"{m}\" not found.");
+            if (files.Count == 0)
+                return 1;
+
+            Clip.SetFiles(files, cut);
+            Message($"{files.Count} {(files.Count == 1 ? "entry" : "entries")} {(cut ? "cut" : "copied")}.");
+            return missing.Count > 0 ? 1 : 0;
+        }
+
+        static int Load(string[] a)
+        {
+            if (a.Length != 1)
+                throw new UserError("Usage: kb load <file>");
+
+            var path = Path.GetFullPath(a[0]);
+            if (!File.Exists(path))
+                throw new UserError($"\"{a[0]}\" is neither a command nor an existing file.");
+
+            switch (Path.GetExtension(path).TrimStart('.').ToLowerInvariant())
+            {
+                case "html":
+                case "htm": return TextVerb(Kind.Html, new[] { path });
+                case "rtf": return TextVerb(Kind.Rtf, new[] { path });
+                case "csv": return TextVerb(Kind.Csv, new[] { path });
+                case "png":
+                case "jpg":
+                case "jpeg":
+                case "gif":
+                case "bmp":
+                case "tif":
+                case "tiff":
+                case "webp":
+                case "ico": CopyImageFile(path); return 0;
+                default: return TextVerb(Kind.Text, new[] { path });
+            }
+        }
+
+        // ---- save ----------------------------------------------------------------------------
+
+        static readonly string[] SaveFormats = { "text", "txt", "html", "htm", "rtf", "csv", "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff" };
+
+        static int Save(string[] a)
+        {
+            if (a.Length > 1 && a[0] is ("force" or "f")) // old spelling
+            {
+                force = true;
+                a = a.Skip(1).ToArray();
+            }
+
+            string ext = null;
+            if (a.Length == 2)
+            {
+                ext = a[0].TrimStart('.').ToLowerInvariant();
+                if (!SaveFormats.Contains(ext))
+                    throw new UserError($"Unknown format \"{a[0]}\". Use one of: {string.Join(", ", SaveFormats)}");
+                a = a.Skip(1).ToArray();
+            }
+
+            if (a.Length != 1)
+                throw new UserError("Usage: kb save [format] <file>   (png, jpg, gif, bmp, tif for images; html, rtf, csv; anything else is text)");
+
+            var path = Path.GetFullPath(a[0]);
+            if (File.Exists(path) && !force)
+                throw new UserError($"\"{path}\" already exists. Use --force to overwrite it.");
+
+            ext ??= Path.GetExtension(path).TrimStart('.').ToLowerInvariant();
+            ImageFormat imageFormat = ext switch
+            {
+                "png" => ImageFormat.Png,
+                "jpg" or "jpeg" => ImageFormat.Jpeg,
+                "gif" => ImageFormat.Gif,
+                "bmp" => ImageFormat.Bmp,
+                "tif" or "tiff" => ImageFormat.Tiff,
+                _ => null,
+            };
+
+            // an unknown extension of an image-only clipboard is saved as PNG
+            if (imageFormat == null && ext is not ("text" or "txt") && !Clip.HasText && !Clip.HasHtml && Clip.HasImage)
+                imageFormat = ImageFormat.Png;
+
+            var dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                throw new UserError($"Directory \"{dir}\" does not exist.");
+
+            if (imageFormat != null)
+            {
+                if (!Clip.HasImage)
+                    throw new UserError("The clipboard contains no image.");
+                using var image = Clip.GetImage();
+                image.Save(path, imageFormat);
+                Message($"Saved {imageFormat} image to \"{path}\".");
+                return 0;
+            }
+
+            string content = ext switch
+            {
+                "html" or "htm" => Clip.HasHtml ? Clip.GetHtmlFragment() : throw new UserError("The clipboard contains no HTML."),
+                "rtf" => Clip.HasRtf ? Clip.GetRtf() : throw new UserError("The clipboard contains no RTF."),
+                "csv" => Clip.HasCsv ? Clip.GetCsv() : throw new UserError("The clipboard contains no CSV."),
+                _ => Clip.HasText ? Clip.GetText() : throw new UserError("The clipboard contains no text or image."),
+            };
+            File.WriteAllText(path, content, new UTF8Encoding(false));
+            Message($"Saved {content.Length} characters to \"{path}\".");
+            return 0;
+        }
+
+        // ---- remove --------------------------------------------------------------------------
+
+        static int Remove(string[] a)
+        {
+            if (a.Length == 0 || a.Any(string.IsNullOrWhiteSpace))
+                throw new UserError("Which files? Usage: kb remove file [file ...]  (wildcards are possible)");
+
+            var files = ResolvePaths(a, out var missing);
+            foreach (var m in missing)
+                ConsoleHelper.WriteError($"\"{m}\" not found.");
+
+            int errors = missing.Count;
+            foreach (var file in files)
+            {
+                if (FileOperationAPIWrapper.IsProtected(file))
+                {
+                    ConsoleHelper.WriteError($"Refused, this is a drive or contains the current directory: {file}");
+                    errors++;
+                }
+                else if (FileOperationAPIWrapper.Remove(file, force))
+                {
+                    Message($"{(force ? "deleted" : "recycled")}: {file}");
+                }
+                else
+                {
+                    ConsoleHelper.WriteError($"Could not remove \"{file}\".");
+                    errors++;
+                }
+            }
+            return errors == 0 ? 0 : 1;
+        }
+
+        // ---- paste ---------------------------------------------------------------------------
+
+        static int Paste(string[] a, bool forceMove)
+        {
+            var files = Clip.GetFiles(out bool cut);
+            if (files.Count == 0)
+            {
+                if (!forceMove && Clip.HasText)
+                    return GetText(Kind.Text); // nothing to paste as file, so write the text
+                throw new UserError("The clipboard contains no files to paste.");
+            }
+
+            string destination = a.Length > 0 ? Path.GetFullPath(a[0]) : Environment.CurrentDirectory;
+            if (!Directory.Exists(destination))
+            {
+                if (!force)
+                    throw new UserError($"Directory \"{destination}\" does not exist. Use --force to create it.");
+                Directory.CreateDirectory(destination);
+            }
+
+            bool move = forceMove || cut;
+            int errors = 0;
+            foreach (var source in files)
+            {
+                try
+                {
+                    string name = Path.GetFileName(source.TrimEnd('\\', '/'));
+                    string target = Path.Combine(destination, name);
+                    bool isDir = Directory.Exists(source);
+
+                    if (!isDir && !File.Exists(source))
+                        throw new UserError($"\"{source}\" does not exist anymore.");
+                    if (string.Equals(Path.GetFullPath(source), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase))
+                        throw new UserError($"\"{name}\" is already in that directory.");
+                    if (isDir && target.StartsWith(source.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
+                        throw new UserError($"Cannot paste \"{name}\" into itself.");
+                    if ((File.Exists(target) || Directory.Exists(target)) && !force)
+                        throw new UserError($"\"{target}\" already exists. Use --force to overwrite it.");
+
+                    if (isDir)
+                    {
+                        CopyDirectory(source, target);
+                        if (move)
+                            Directory.Delete(source, true);
+                    }
+                    else if (move)
+                    {
+                        File.Move(source, target, force);
+                    }
+                    else
+                    {
+                        File.Copy(source, target, force);
+                    }
+                    Message($"{source} -> {target}");
+                }
+                catch (Exception ex) when (ex is UserError or IOException or UnauthorizedAccessException)
+                {
+                    ConsoleHelper.WriteError(ex.Message);
+                    errors++;
+                }
+            }
+
+            if (cut && errors == 0)
+                Clip.Clear(); // like Explorer: files can only be moved once
+            return errors == 0 ? 0 : 1;
+        }
+
+        static void CopyDirectory(string source, string target)
+        {
+            Directory.CreateDirectory(target);
+            foreach (var file in Directory.EnumerateFiles(source))
+                File.Copy(file, Path.Combine(target, Path.GetFileName(file)), force);
+            foreach (var dir in Directory.EnumerateDirectories(source))
+                CopyDirectory(dir, Path.Combine(target, Path.GetFileName(dir)));
+        }
+
+        // ---- help ----------------------------------------------------------------------------
+
+        static int Help()
+        {
+            string version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "";
+            Console.WriteLine($"kb {version} – clipboard for the console, part of {ConsoleHelper.GetVersionString()}");
+            Console.WriteLine();
+            Console.WriteLine($"Usage: kb [{"command".Pastel(color2)}] [{"options".Pastel(color2)}] [arguments]");
+            Console.WriteLine("       command | kb         copy stdin as text");
+            Console.WriteLine("       kb                   show the clipboard");
+            Console.WriteLine("       kb file.png          same as: kb load file.png");
+
+            Console.WriteLine($"\n{"Commands".Pastel(color2)}:");
+            foreach (var c in cmd.SelectVerbs)
+            {
+                string names = c.Name + (string.IsNullOrEmpty(c.ShortName) ? "" : ", " + c.ShortName);
+                Console.WriteLine($"  {names.PadRight(14).Pastel(color1)} {c.Description}");
+            }
+
+            Console.WriteLine($"\n{"Options".Pastel(color2)}:");
+            foreach (var c in cmd.SelectOptions.Where(o => o.Name != "args"))
+            {
+                string names = "--" + c.Name + (string.IsNullOrEmpty(c.ShortName) ? "" : ", -" + c.ShortName);
+                Console.WriteLine($"  {names.PadRight(14).Pastel(color1)} {c.Description}");
+            }
+
+            Console.WriteLine($"\n{"Examples".Pastel(color2)}:");
+            Console.WriteLine("  kb string \"hello\"             copy text");
+            Console.WriteLine("  git diff | kb                 copy the output of a command");
+            Console.WriteLine("  kb get | sort                 use the clipboard text in a pipeline");
+            Console.WriteLine("  kb copy *.txt                 copy files (then paste in Explorer or: kb paste)");
+            Console.WriteLine("  kb cut old.log; kb move .     move a file");
+            Console.WriteLine("  kb image logo.png             copy an image;  kb save out.png  saves it");
+            Console.WriteLine("  kb save png picture           save as PNG, whatever the name says");
+            Console.WriteLine("  kb html page.html             copy HTML with a plain text variant");
+            Console.WriteLine("  kb raw HTML --as utf8         raw data of one format (see: kb info)");
+            return 0;
+        }
     }
 }

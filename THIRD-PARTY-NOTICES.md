@@ -9,7 +9,6 @@ The license texts are in [`licenses/`](licenses) and are part of every release.
 |---|---|---|
 | `ConsoleUtils/cross.core/ConsoleExtensions.cs` | [Pastel](https://github.com/silkfire/Pastel), Copyright (c) 2018 Gabriel Bider | MIT |
 | `ConsoleUtils/SevenZipExtractor/` | [SevenZipExtractor](https://github.com/adoconnection/SevenZipExtractor), Copyright (c) 2017 Alexander Selishchev | MIT |
-| `ConsoleUtils/kb/HTMLHelper.cs` | Copyright (c) 2014 Arthur Teplitzki | MIT |
 | `ConsoleUtils/cross.core/Crc32.cs`, `Crc32Slice8.cs`, `Crc32Slice16.cs`, `Crc64.cs`, `Elf32.cs` | Copyright (c) Damien Guard, [damieng.com](http://damieng.com) | [Apache 2.0](licenses/Apache-2.0.txt) |
 | `ConsoleUtils/windows.core/NtfsDataStreams.cs` | Copyright 2020 Emzi0767 | [Apache 2.0](licenses/Apache-2.0.txt) |
 
@@ -47,7 +46,6 @@ Answers on Stack Overflow (CC BY-SA):
 | `cross.core/UnitHelper.cs`, `free/Program.cs`, `windows.core/FilesystemEntryInfo.cs` | https://stackoverflow.com/a/14488941 |
 | `hekate/CredentialManager.cs` | https://stackoverflow.com/a/22435672 |
 | `hexe/hexe.cs` | https://stackoverflow.com/a/38625726, https://stackoverflow.com/q/16252518 |
-| `kb/Program.cs` (`ExtractBetweenTwoStrings`) | https://stackoverflow.com/a/68299877 |
 | `tulpn/TCPTable.cs` | https://stackoverflow.com/a/577660 |
 | `windows.core/ParentProcessHelper.cs` | https://stackoverflow.com/a/3346055 |
 

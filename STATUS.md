@@ -25,8 +25,7 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 | `mk`, `path`, `open` | 🟡 | work, take only one path |
 | `events` | 🟡 | works, some parts experimental |
 | `hexe` | 🟡 | very complete, open feature list in the code |
-| `kb` | 🟡 | working clipboard tool, one TODO |
-| `gremlins`, `chaos`, `coffee`, `d`, `file`, `free`, `list`, `hekate`, `subnet`, `rmline`, `rip`, `kb2`, `consoleutils.update` | 🟢 | finished |
+| `gremlins`, `chaos`, `coffee`, `d`, `file`, `free`, `list`, `hekate`, `subnet`, `rmline`, `rip`, `kb`, `consoleutils.update` | 🟢 | finished |
 
 ---
 
@@ -113,10 +112,6 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
   `cut to binary, patch, remove, skip` (header), read all offsets first and then stream (`313`), alternate data streams on Windows (`521`), line numbers + gremlins (`728`), the `hybrid` mode is marked experimental.
 * **To do:** patch/replace bytes, skip/remove ranges, ADS display via `windows.core`.
 
-### `kb`
-* Complete console clipboard tool (copy, paste, files, text, html, rtf, image, save/load, …).
-* **Open:** one `TODO, copy plaintext from html`, convert by default. Contains its own `FileAndDirectoryFilter`, `CopyDialog`, … copies instead of the shared libraries.
-
 ---
 
 ## 🟢 Finished (only polish)
@@ -131,7 +126,7 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 | `list` | complete; fixed in this session (redirected output, empty directories, owner parsing, 10× faster). `-i` loads assemblies with `Assembly.LoadFrom` to read the .NET version – better done with `System.Reflection.Metadata`. |
 | `hekate` | complete credential manager tool. `GetWifiCreds.cs` is a separate stand-alone program with its own `Main`; it is **not compiled** (excluded in `hekate.csproj`) and is not part of the tool. |
 | `subnet` | complete. |
-| `kb2` | complete clipboard tool, successor of `kb`: show/info/get, copy/cut/paste/move of files (Explorer compatible cut/copy flag), text/html/rtf/csv/image from file or stdin, save/load, raw/dump of any format, clear. Wildcards, `--force`, `--quiet`, exit codes. `kb` can be removed once `kb2` is accepted (only `kb remove` is not carried over, `rip` does that). |
+| `kb` | complete clipboard tool: show/info/get, copy/cut/paste/move of files (Explorer compatible cut/copy flag), text/html/rtf/csv/image from file or stdin, save/load, raw/dump of any format, clear. Wildcards, `--force`, `--quiet`, exit codes. It replaced an older `kb` and understands its commands. `remove` shares the code with `rip`. |
 | `rip` | complete: every argument and wildcard is expanded once (the old loop moved the first file N times), each file is reported, the exit code is 1 if something was not found or could not be moved, `-q` for no output. |
 | `free` | complete: CPU load is measured over 500 ms (it always showed 0 % before). |
 | `rmline` | complete: `rmline file.ext:LINE [...]` deletes the line(s), keeps encoding/BOM and line endings, replaces the file atomically, exit code 1 on errors. Also accepts `~/` paths and several lines per file. |
@@ -146,5 +141,5 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 3. ~~Stack traces for bad input~~ **done:** `ConsoleHelper.Run(...)` wraps `Main` in `bits`, `img`, `download`, `certy`, `unpack`, `hash`, `free` and `tulpn`: one readable line and exit code 1. `CONSOLEUTILS_DEBUG=1` shows the complete exception. Tools that handle errors themselves are not wrapped yet.
 4. **Exit codes.** Better, but not checked for every tool.
 5. **Tests.** `cross.core.tests` covers the shared code and starts `bits`, `chaos`, `gremlins`, `rmline` and `subnet` as programs. The Windows tools have no automatic tests yet.
-6. **Tool-specific copies** of shared code: `kb` and `rip` (own `FileAndDirectoryFilter`), `events` (`EventColors` palette, own `Loader`).
+6. **Tool-specific copies** of shared code: `rip` (own `FileAndDirectoryFilter`), `events` (`EventColors` palette, own `Loader`).
 7. **Measuring colored text.** Use `AnsiText` from `cross.core` (`VisibleLength`, `PadRightVisible`, `TruncateVisible`, `Strip`) instead of `string.Length`/`PadRight` on strings that went through `.Pastel()`. `list`, `unpack` and `tulpn` still pad before coloring and could use it.

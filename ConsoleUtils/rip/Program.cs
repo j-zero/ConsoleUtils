@@ -55,14 +55,14 @@ namespace trash
                     if (!done.Add(System.IO.Path.GetFullPath(file)))
                         continue; // given twice or matched by two patterns
 
-                    if (ContainsCurrentDirectory(file))
+                    if (FileOperationAPIWrapper.IsProtected(file))
                     {
                         failed++;
-                        Console.Error.WriteLine($"refused, the current directory is in it: {file}");
+                        Console.Error.WriteLine($"refused, this is a drive or contains the current directory: {file}");
                         continue;
                     }
 
-                    if (Recycle(file))
+                    if (FileOperationAPIWrapper.Remove(file))
                     {
                         recycled++;
                         if (!quiet)
@@ -79,22 +79,6 @@ namespace trash
             if (!quiet && recycled > 1)
                 Console.WriteLine($"{recycled} entries recycled.");
             return failed == 0 ? 0 : 1;
-        }
-
-        /// <summary>Moves to the recycle bin. Windows asks if something is too big for it and would be deleted for good.</summary>
-        static bool Recycle(string path)
-        {
-            return FileOperationAPIWrapper.Recylce(path, FileOperationAPIWrapper.FileOperationFlags.FOF_SILENT
-                    | FileOperationAPIWrapper.FileOperationFlags.FOF_NOCONFIRMATION
-                    | FileOperationAPIWrapper.FileOperationFlags.FOF_WANTNUKEWARNING)
-                && !System.IO.File.Exists(path) && !System.IO.Directory.Exists(path);
-        }
-
-        /// <summary>True for ".", ".." and every other directory above.</summary>
-        static bool ContainsCurrentDirectory(string path)
-        {
-            string full = System.IO.Path.GetFullPath(path).TrimEnd('\\') + "\\";
-            return (Environment.CurrentDirectory.TrimEnd('\\') + "\\").StartsWith(full, StringComparison.OrdinalIgnoreCase);
         }
 
         static string SafeFullPath(string path)

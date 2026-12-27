@@ -67,8 +67,7 @@ A release is made from `main` with a tag. The GitHub workflow builds, tests and 
 | [`hekate`](TOOLS.md#hekate) | Windows Credential Manager utility |
 | [`hexe`](TOOLS.md#hexe) | hex viewer, developed further in [its own repository](https://github.com/j-zero/hexe) |
 | [`img`](TOOLS.md#img) | show an image in the console |
-| [`kb`](TOOLS.md#kb) | console clipboard utility (old, superseded by `kb2`) |
-| [`kb2`](TOOLS.md#kb2) | clipboard for the console: text, html, rtf, csv, images, files, raw formats |
+| [`kb`](TOOLS.md#kb) | clipboard for the console: text, html, rtf, csv, images, files, raw formats |
 | [`list`](TOOLS.md#list) | `ls`-like file listing |
 | [`log`](TOOLS.md#log) | note taking / log book |
 | [`mk`](TOOLS.md#mk) | create files (`touch`) |

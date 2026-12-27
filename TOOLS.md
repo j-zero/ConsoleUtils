@@ -6,7 +6,7 @@ Most tools show all options with `--help`. How finished they are is in [STATUS.m
 **Platform:** *any* also builds and runs on Linux and macOS, *Windows* needs Windows.
 
 **Files:** [chaos](#chaos) · [ed](#ed) · [file](#file) · [gremlins](#gremlins) · [hash](#hash) · [hexe](#hexe) · [img](#img) · [list](#list) · [mk](#mk) · [open](#open) · [path](#path) · [rip](#rip) · [rmline](#rmline) · [seek](#seek) · [unpack](#unpack)
-**Clipboard and notes:** [kb2](#kb2) · [kb](#kb) · [log](#log)
+**Clipboard and notes:** [kb](#kb) · [log](#log)
 **Network:** [certy](#certy) · [download](#download) · [google](#google) · [subnet](#subnet) · [tulpn](#tulpn)
 **System:** [coffee](#coffee) · [events](#events) · [free](#free) · [hekate](#hekate) · [sudo](#sudo)
 **Numbers and dates:** [bits](#bits) · [d](#d)
@@ -216,16 +216,12 @@ Shows an image in the console, scaled to its size. *Platform: Windows*
 
 ## kb
 
-The predecessor of [kb2](#kb2), kept for old scripts. `kb help` lists the commands. *Platform: Windows*
-
-## kb2
-
 The clipboard for the console. *Platform: Windows*
 
-    git diff | kb2                # copy the output of a command
-    kb2 get | sort                # use the text of the clipboard
-    kb2 copy *.txt                # copy files, then paste them in the Explorer or with: kb2 paste
-    kb2 save picture.png          # save an image from the clipboard
+    git diff | kb                # copy the output of a command
+    kb get | sort                # use the text of the clipboard
+    kb copy *.txt                # copy files, then paste them in the Explorer or with: kb paste
+    kb save picture.png          # save an image from the clipboard
 
 | Command | Meaning |
 |---|---|
@@ -235,11 +231,12 @@ The clipboard for the console. *Platform: Windows*
 | `get` | write the clipboard to stdout |
 | `copy`, `cut`, `paste`, `move` | files and directories, works together with the Explorer |
 | `path` | copy the full path of files |
-| `load`, `save` | from or into a file, the type depends on the extension |
+| `load`, `save` | from or into a file, the type depends on the extension, or on the format in `save <format> <file>` |
+| `remove` | move files to the recycle bin, with `-f` delete them for good |
 | `raw`, `dump` | the data of one or all formats |
 | `clear` | empty the clipboard |
 
-`-f` overwrites files, `-q` shows no messages. `kb2 help` lists everything.
+`-f` overwrites files, `-q` shows no messages. `kb help` lists everything. The old form `kb force <command>` still works.
 
 ## list
 

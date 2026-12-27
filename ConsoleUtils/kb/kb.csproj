@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
-    <Description>Clipboard for the console (old, use kb2)</Description>
+    <Description>Clipboard for the console: text, html, rtf, csv, images and files</Description>
     <OutputType>Exe</OutputType>
     <AssemblyName>kb</AssemblyName>
     <RootNamespace>klemmbrett</RootNamespace>
@@ -10,5 +10,13 @@
     <Nullable>disable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\rip\FileOperationApiWrapper.cs" Link="FileOperationApiWrapper.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\cross.core\cross.core.csproj" />
+  </ItemGroup>
 
 </Project>

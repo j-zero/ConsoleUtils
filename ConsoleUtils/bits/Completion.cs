@@ -8,12 +8,13 @@ namespace bits
     public class Completion : IAutoCompleteHandler
     {
         readonly string[] _commands;
-        readonly Func<IEnumerable<string>> _defined;
+        readonly Func<IEnumerable<string>> _defined, _units;
 
-        public Completion(string[] commands, Func<IEnumerable<string>> defined)
+        public Completion(string[] commands, Func<IEnumerable<string>> defined, Func<IEnumerable<string>> units)
         {
             _commands = commands;
             _defined = defined;
+            _units = units;
         }
 
         /// <summary>Everything that can not be part of a name.</summary>
@@ -27,6 +28,10 @@ namespace bits
             if (digits.Length > 0 && name.Length == 0)
                 return Array.Empty<string>();
 
+            string before = text.Substring(0, index);
+            if (before.EndsWith(" in ") || before.EndsWith(" to ")) // 5 km in mi
+                return _units().Where(u => u.StartsWith(name, StringComparison.Ordinal)).OrderBy(u => u, StringComparer.OrdinalIgnoreCase).ToArray();
+
             var defined = _defined().Where(d => d != "ans" && d.StartsWith(name, StringComparison.Ordinal));
             var names = new List<string>();
             if (word.Length > 0 || index == 0)
@@ -35,7 +40,7 @@ namespace bits
                     names.AddRange(_commands);
                 names.AddRange(Functions.Known.SelectMany(k => k[0].Split(' ')).Where(f => f is not ("and" or "or" or "xor" or "not")).Select(f => f + "("));
                 names.AddRange(Calculator.SpecialNames.Select(f => (f == "n" ? "N" : f) + "("));
-                names.AddRange(new[] { "pi", "ans" });
+                names.AddRange(new[] { "pi", "ans", "inf", "today", "now" });
             }
             // Sol becomes Solve( like in Mathematica
             bool upper = name.Length > 0 && char.IsUpper(name[0]);

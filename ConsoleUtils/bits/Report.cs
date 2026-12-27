@@ -23,6 +23,27 @@ namespace bits
         /// <summary>Everything, also what is not likely.</summary>
         public static bool All;
 
+        /// <summary>The bits with their numbers.</summary>
+        public static bool Grid;
+
+        static void Bits(BigInteger unsigned, int width)
+        {
+            for (int high = width - 1; high >= 0; high -= 16)
+            {
+                var numbers = new StringBuilder();
+                var digits = new StringBuilder();
+                for (int i = high; i > high - 16 && i >= 0; i--)
+                {
+                    string space = i % 4 == 0 && i % 16 != 0 && i > 0 ? "  " : " ";
+                    numbers.Append(i.ToString().PadLeft(3)).Append(space);
+                    bool set = !(unsigned >> i & 1).IsZero;
+                    digits.Append("  ").Append(set ? "1".Pastel(Color) : "0".Pastel(ColorTheme.DarkText)).Append(space);
+                }
+                Console.WriteLine(new string(' ', Padding) + numbers.ToString().TrimEnd().Pastel(ColorTheme.DarkText));
+                Console.WriteLine(new string(' ', Padding) + digits.ToString().TrimEnd());
+            }
+        }
+
         public static void Line(string title, string text, string remark = null) =>
             Console.WriteLine($"{title.PadRight(Padding).Pastel(Color)}: {text}{(string.IsNullOrEmpty(remark) ? "" : " " + remark.Pastel(ColorTheme.DarkText))}");
 
@@ -102,6 +123,9 @@ namespace bits
             }
             Line("octal", Digits(value, 8));
             Line("binary", Blocks(Digits(value, 2), 4));
+
+            if (Grid && width <= 256)
+                Bits(unsigned, width);
 
             bool typed = kind == Kind.Hex || kind == Kind.Binary || All;
             if (value.Sign > 0)

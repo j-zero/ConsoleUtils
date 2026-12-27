@@ -1,0 +1,7 @@
+# Constants of physics (CODATA). Everything that can be typed in bits can stand in a script.
+speedoflight = 299792458 m/s
+gravity = 9.80665 m/s^2
+planck = 6.62607015*10^-34 J*s
+boltzmann = 1.380649*10^-23 J/K
+avogadro = 6.02214076*10^23/(1 mol)
+elementarycharge = 1.602176634*10^-19 C

@@ -21,7 +21,12 @@ public abstract class ToolRunner : IDisposable
 
     protected static (int ExitCode, string Output, string Error) Run(string tool, params string[] args) => RunIn(null, tool, args);
 
-    protected static (int ExitCode, string Output, string Error) RunIn(string workingDirectory, string tool, params string[] args)
+    protected static (int ExitCode, string Output, string Error) RunIn(string workingDirectory, string tool) => RunIn(workingDirectory, tool, Array.Empty<string>());
+
+    protected static (int ExitCode, string Output, string Error) RunIn(string workingDirectory, string tool, string first, params string[] args) =>
+        RunIn(workingDirectory, tool, args.Prepend(first).ToArray());
+
+    protected static (int ExitCode, string Output, string Error) RunIn(string workingDirectory, string tool, string[] args, params (string Name, string Value)[] environment)
     {
         var info = new ProcessStartInfo("dotnet")
         {
@@ -36,6 +41,8 @@ public abstract class ToolRunner : IDisposable
         foreach (string arg in args)
             info.ArgumentList.Add(arg);
         info.Environment["NO_COLOR"] = "1";
+        foreach (var (name, value) in environment)
+            info.Environment[name] = value;
         info.Environment["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "1";
 
         using var process = Process.Start(info);

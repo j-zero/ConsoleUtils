@@ -22,6 +22,8 @@ Shows everything an input can mean and calculates like a small Mathematica. *Pla
     bits "de ad be ef"   # bytes in hex
     bits 2026-12-27      # date, also as unix time and ticks
     bits "1/3 + 1/6"     # calculate
+    bits "5 km in mi"    # convert units
+    bits "100 GB / (50 Mbit/s)"
 
 | Input | Shows |
 |---|---|
@@ -36,9 +38,11 @@ Shows everything an input can mean and calculates like a small Mathematica. *Pla
 | `-a`, `--all` | everything a number can mean, also what is not likely |
 | `-s`, `--short` | only the result |
 | `-x`, `--hex`, `-d`, `--decimal`, `-o`, `--octal`, `-b`, `--binary` | only the result, in this notation: `bits --hex "1 << 20"` |
+| `-g`, `--grid` | also the single bits with their numbers |
+| `--no-rc` | do not read `~/.bitsrc` |
 
 Without an input it asks for it. There the options are commands with the same names (`all`, `short`, `hex`, ...), and `vars`, `clear`, `help`
-and `quit`. The tab key completes commands, functions and your own names. Put formulas in quotes, the shell uses characters like `*`, `^` and `<` itself.
+and `quit`, `units` shows the units, `units mile` searches them. The tab key completes commands, functions and your own names. Put formulas in quotes, the shell uses characters like `*`, `^` and `<` itself.
 
 The calculator is exact: `0.1 + 0.2` is `3/10`, `sqrt(8)` is `2*sqrt(2)`, numbers can have any length.
 
@@ -55,11 +59,48 @@ The calculator is exact: `0.1 + 0.2` is `3/10`, `sqrt(8)` is `2*sqrt(2)`, number
 | `sum(i^2, {i, 1, 10})`, `product`, `table` | for each i |
 | `taylor(sin(x), x, 0, 5)` | series |
 | `N(pi)`, `N(pi, 50)` | as a decimal number, with 50 digits |
+| `limit(sin(x)/x, x -> 0)`, `limit(f, x -> inf)` | limit |
+| `plot(sin(x), {x, 0, 10})`, `plot({sin(x), cos(x)})` | draw functions in the terminal |
+| `det({{1, 2}, {3, 4}})`, `inverse transpose dot` | matrices and vectors |
+| `mean({1, 2, 4})`, `median stdev variance total sort length` | lists |
+| `int8(200)`, `uint32(-1)`, `int(x, 24)` | the value in a fixed size (8, 16, 32, 64 or any other) |
+| `rol(x, 3)`, `ror(x, 3, 16)`, `swapbytes reversebits` | rotate, 32 bits if the size is missing, turn around |
+| `bits(x, 15..12)`, `fields(x, {4, 4, 8})`, `testbit setbit clearbit togglebit` | single bits |
+| `crc32("text")`, `md5 sha1 sha256 sha512`, `sha256(bytes("de ad"))` | checksums of text or bytes |
 | `x^2 /. x -> 3`, `if(x > 0, 1, -1)` | insert a value, decide |
 
 The notation of Mathematica also works: `Solve[x^2 == 2, x]`, `Sin[Pi/3]`, `f[x_] := x^2`, `x^3 Sin[x]`.
 
 Equations and integrals without an exact solution are calculated approximately, equations between -100 and 100.
+
+**Units and dates**
+
+| Input | Result |
+|---|---|
+| `5 km + 300 m` | `5.3 km` |
+| `100 km/h in m/s`, `72 °F in °C`, `4 GiB to MB` | converted |
+| `100 GB / (50 Mbit/s)` | `16000 s (4 h 26 min 40 s)` |
+| `80 kg * 9.81 m/s^2` | `784.8 N` |
+| `2026-12-27 + 90 days`, `2026-01-31 + 1 month` | a date |
+| `today - 2000-01-01`, `now + 45 min`, `weekday(today)` | days, date with time, 1 (Monday) to 7 |
+
+A unit has to stand behind a number. `20 °C - 5 °C` is a difference of 15 K, and `m` stays a normal name: `solve(2m + 3 == 7)`.
+
+Each unit only knows the formula to its SI base unit, that is enough to convert it into every other. They are in `scripts/bits/units.bits`
+beside the program, constants like `speedoflight` in `constants.bits`. Your own ones belong into `~/.bitsrc`.
+
+**Settings:** `~/.bitsrc` (or the file named by `$BITSRC`) contains the same lines that can be typed, and the names of the options:
+
+    # comment
+    grid
+    unit league = 3 mi
+    unit °Re, reaumur = (x*5/4 + 273.15) K    # x is the number
+    prefix foo = 12 kg                        # also kfoo, mfoo
+    area(r) = pi*r^2
+    include more.bits
+    history off
+
+The inputs are kept in `~/.bits_history`, `history off` stops this.
 
 ## certy
 

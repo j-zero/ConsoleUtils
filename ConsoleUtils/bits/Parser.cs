@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Numerics;
 
 namespace bits
@@ -14,21 +15,20 @@ namespace bits
         readonly string _text;
         int _pos, _depth;
 
-        /// <summary>A size like 10kB was used, true for bits.</summary>
-        public bool? InBits { get; private set; }
+        readonly Func<string, bool> _isUnit;
+        bool _noUnits;
+        int _lists; // inside of how many lists of arguments
 
-        Parser(string text) { _text = text; }
+        Parser(string text, Func<string, bool> isUnit) { _text = text; _isUnit = isUnit; }
 
-        public static Expr Parse(string text) => Parse(text, out _);
-
-        public static Expr Parse(string text, out bool? inBits)
+        /// <param name="isUnit">Decides if a name behind a number is a unit.</param>
+        public static Expr Parse(string text, Func<string, bool> isUnit)
         {
-            var parser = new Parser(text);
+            var parser = new Parser(text, isUnit);
             var result = parser.Statement();
             parser.Skip();
             if (parser._pos < text.Length)
                 throw parser.Error();
-            inBits = parser.InBits;
             return result;
         }
 
@@ -58,7 +58,7 @@ namespace bits
         }
 
         char Peek(int ahead = 0) => _pos + ahead < _text.Length ? _text[_pos + ahead] : '\0';
-        static bool IsNamePart(char c) => char.IsLetterOrDigit(c) || c == '_';
+        static bool IsNamePart(char c) => char.IsLetterOrDigit(c) || UnitTable.IsNameChar(c) || c == '_';
 
         Expr Statement()
         {
@@ -67,7 +67,80 @@ namespace bits
                 return new Fn(":=", left, Replace());
             if (Peek() == '=' && Peek(1) != '=' && Take("="))
                 return new Fn("=", left, Replace());
+            if (Take("in") || Take("to"))
+                return new Fn("in", left, Unit(true, left));
             return left;
+        }
+
+        // ---- units: km/h, m/s^2, N m -------------------------------------------------------------------
+
+        /// <summary>A unit behind a number, null if there is none.</summary>
+        Expr Unit(bool alone = false, Expr value = null)
+        {
+            var result = UnitName(true);
+            if (result == null)
+            {
+                if (!alone)
+                    return null;
+                Skip();
+                int from = _pos;
+                while (_pos < _text.Length && UnitTable.IsNameChar(_text[_pos])) _pos++;
+                throw from == _pos ? new CalcException("a unit is missing")
+                    : IsNumeric(value) || value is Fn { Name: "quantity" } ? new UnitException($"unknown unit {_text.Substring(from, _pos - from)}")
+                    : new CalcException($"unknown unit {_text.Substring(from, _pos - from)}"); // path to file
+            }
+            while (true)
+            {
+                int before = _pos;
+                Skip();
+                string op = Peek() == '/' ? "/" : "*";
+                if (Peek() is '/' or '*' or '·')
+                    _pos++;
+                else if (_pos == before)
+                    return result;
+                var next = UnitName(op == "/" && _text[_pos - 1] == '/' && !_text.Substring(_pos).StartsWith("in ")); // 5 km in mi
+                if (next == null)
+                {
+                    _pos = before;
+                    return result;
+                }
+                result = new Fn(op, result, next);
+            }
+        }
+
+        Expr UnitName(bool inch)
+        {
+            int before = _pos;
+            bool attached = _pos > 0 && char.IsDigit(_text[_pos - 1]);
+            Skip();
+            attached &= _pos == before;
+            int start = _pos;
+            while (_pos < _text.Length && UnitTable.IsNameChar(_text[_pos]))
+                _pos++;
+            string name = _text.Substring(start, _pos - start);
+            if (name.Length == 0 || name is "or" or "and" or "xor" or "mod" or "to" || name == "in" && !inch || Peek() is '(' or '[' or '_' || char.IsAsciiDigit(Peek()) || !_isUnit(name))
+            {
+                _pos = before;
+                return null;
+            }
+            // 2m can also be 2 times the variable m
+            Expr unit = new Fn(attached && name.Length == 1 ? "unit?" : "unit", new Sym(name));
+            int power = Peek() switch { '²' => 2, '³' => 3, _ => 0 };
+            if (power > 0)
+                _pos++;
+            else if (Peek() == '^')
+            {
+                int digits = _pos + 1;
+                bool negative = digits < _text.Length && _text[digits] == '-';
+                if (negative) digits++;
+                int end = digits;
+                while (end < _text.Length && char.IsAsciiDigit(_text[end])) end++;
+                if (end == digits || end - digits > 3)
+                    return unit;
+                power = int.Parse(_text.AsSpan(digits, end - digits)) * (negative ? -1 : 1);
+                _pos = end;
+            }
+            return power == 0 ? unit : new Fn("^", unit, new Num(power));
         }
 
         Expr Replace()
@@ -161,10 +234,19 @@ namespace bits
             if (++_depth > 400)
                 throw new CalcException("the formula is nested too deep");
             Expr result;
-            if (Take("-") || Take("−")) result = new Fn("neg", Sign());
+            if (Take("-") || Take("−"))
+            {
+                result = Sign();
+                result = result is Fn { Name: "quantity" } q ? new Fn("quantity", new Fn("neg", q.Args[0]), q.Args[1]) : new Fn("neg", result); // -40 °F
+            }
             else if (Take("+")) result = Sign();
             else if (Take("~") || Take("not")) result = new Fn("not", Sign());
-            else result = Power();
+            else
+            {
+                result = Power();
+                if (!_noUnits && result is Fn && IsNumeric(result) && Unit() is { } unit) // 10^-34 J, (2 + 3) h
+                    result = new Fn("quantity", result, unit);
+            }
             _depth--;
             return result;
         }
@@ -177,18 +259,26 @@ namespace bits
                 return true;
             if (!char.IsLetter(c))
                 return false;
-            foreach (string word in new[] { "xor", "or", "and", "mod" })
+            foreach (string word in new[] { "xor", "or", "and", "mod", "in", "to" })
                 if (string.CompareOrdinal(_text, _pos, word, 0, word.Length) == 0 && !IsNamePart(Peek(word.Length)))
                     return false;
             return true;
         }
+
+        static bool IsNumeric(Expr e) => e is Num || e is Fn { Name: "+" or "-" or "*" or "/" or "^" or "neg" } f && f.Args.All(IsNumeric);
 
         Expr Power()
         {
             var left = Postfix();
             Skip();
             if (Take("**") || Take("^"))
-                return new Fn("^", left, Sign()); // from the right: 2^3^2 = 2^9
+            {
+                bool before = _noUnits;
+                _noUnits = true; // 3^2m is 9m
+                var exponent = Sign(); // from the right: 2^3^2 = 2^9
+                _noUnits = before;
+                return new Fn("^", left, exponent);
+            }
             return left;
         }
 
@@ -200,6 +290,8 @@ namespace bits
                 Skip();
                 if (Peek() == '!' && Peek(1) != '=' && Take("!"))
                     left = new Fn("factorial", left);
+                else if (Peek() is '²' or '³')
+                    left = new Fn("^", left, new Num(_text[_pos++] == '²' ? 2 : 3));
                 else
                     return left;
             }
@@ -213,19 +305,24 @@ namespace bits
                 return Number();
             if (Take("("))
             {
+                bool before = _noUnits;
+                _noUnits = false;
                 var inner = Replace();
+                _noUnits = before;
                 Expect(")");
                 return inner;
             }
             if (Take("{"))
                 return new Fn("list", Arguments("}"));
+            if (c is '"' or '\'')
+                return Text(c);
             if (Take("%"))
                 return new Sym("ans");
             if (Take("π"))
                 return Sym.Pi;
             if (Take("√"))
                 return new Fn("sqrt", Postfix());
-            if (!char.IsLetter(c) && c != '_')
+            if (!UnitTable.IsNameChar(c) && c != '_')
                 throw Error();
 
             int start = _pos;
@@ -244,14 +341,86 @@ namespace bits
             var args = new List<Expr>();
             if (Take(end))
                 return args.ToArray();
+            _lists++;
+            bool before = _noUnits;
+            _noUnits = false;
             do
-                args.Add(Replace());
+            {
+                var arg = Replace();
+                args.Add(Take("..") ? new Fn("..", arg, Replace()) : arg); // bits 15..12
+            }
             while (Take(","));
             Expect(end);
+            _noUnits = before;
+            _lists--;
             return args.ToArray();
         }
 
+        Expr Text(char quote)
+        {
+            int end = _text.IndexOf(quote, _pos + 1);
+            if (end < 0)
+                throw new CalcException("the quote at the end is missing");
+            string text = _text.Substring(_pos + 1, end - _pos - 1);
+            _pos = end + 1;
+            return new Str(System.Text.Encoding.UTF8.GetBytes(text));
+        }
+
+        // 2026-12-27, 2026-12-27 18:30, 2026-12-27T18:30:15
+        Expr Date()
+        {
+            bool Digits(int at, int count)
+            {
+                for (int i = 0; i < count; i++)
+                    if (!char.IsAsciiDigit(Peek(at + i))) return false;
+                return true;
+            }
+            if (!Digits(0, 4) || Peek(4) != '-' || !Digits(5, 2) || Peek(7) != '-' || !Digits(8, 2) || char.IsAsciiDigit(Peek(10)))
+                return null;
+            int length = 10;
+            if (Peek(10) is 'T' or ' ' && Digits(11, 2) && Peek(13) == ':' && Digits(14, 2))
+                length = Peek(16) == ':' && Digits(17, 2) ? 19 : 16;
+            if (!DateTime.TryParse(_text.AsSpan(_pos, length), CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+                return null;
+            _pos += length;
+            return new Fn("date", new Num((date.Ticks - DateTime.UnixEpoch.Ticks) / TimeSpan.TicksPerSecond));
+        }
+
         Expr Number()
+        {
+            if (Date() is { } date)
+                return date;
+            int start = _pos;
+            var number = PlainNumber();
+            if (_noUnits)
+                return number;
+            // 1/2 m is half a meter, but 10 m / 2 s is a speed
+            int behind = _pos;
+            if (Peek() == '/' && char.IsAsciiDigit(Peek(1)) && !(start > 0 && _text[start - 1] == '/'))
+            {
+                _pos++;
+                var below = PlainNumber();
+                if (below is Num { IsZero: false } && Unit() is { } unit)
+                    return new Fn("quantity", new Fn("/", number, below), unit);
+                _pos = behind;
+            }
+            if (Unit() is not { } u)
+                return number;
+            Expr all = new Fn("quantity", number, u);
+            while (true) // 2 h 30 min, 5 ft 3 in
+            {
+                int before = _pos;
+                Skip();
+                if (!char.IsAsciiDigit(Peek()) || PlainNumber() is not { } next || Unit() is not { } nextUnit)
+                {
+                    _pos = before;
+                    return all;
+                }
+                all = new Fn("+", all, new Fn("quantity", next, nextUnit));
+            }
+        }
+
+        Expr PlainNumber()
         {
             if (Peek() == '#')
             {
@@ -271,11 +440,11 @@ namespace bits
             int start = _pos;
             while (char.IsAsciiDigit(Peek()) || Peek() == '_' && char.IsAsciiDigit(Peek(1)))
                 _pos++;
-            if (Peek() == '.' && char.IsAsciiDigit(Peek(1)))
+            if ((Peek() == '.' || Peek() == ',' && _lists == 0) && char.IsAsciiDigit(Peek(1))) // 1,5 km, but not in f(1,5)
                 for (_pos++; char.IsAsciiDigit(Peek());)
                     _pos++;
             int exponent = 0;
-            string digits = _text.Substring(start, _pos - start);
+            string digits = _text.Substring(start, _pos - start).Replace(',', '.');
             if ((Peek() == 'e' || Peek() == 'E') && (char.IsAsciiDigit(Peek(1)) || (Peek(1) == '-' || Peek(1) == '+') && char.IsAsciiDigit(Peek(2))))
             {
                 int from = ++_pos;
@@ -284,23 +453,7 @@ namespace bits
                 if (!int.TryParse(_text.AsSpan(from, _pos - from), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out exponent) || Math.Abs(exponent) > 100000)
                     throw new CalcException("the number is too large");
             }
-            var number = Decimal(digits, exponent);
-
-            // 10kB, 4 GiB
-            int before = _pos;
-            Skip();
-            int unit = _pos;
-            while (char.IsLetter(Peek()))
-                _pos++;
-            if (_pos > unit && Units.TryParse(_text.Substring(unit, _pos - unit), out var factor, out bool inBits))
-            {
-                if (InBits != null && InBits != inBits)
-                    throw new CalcException("bits and bytes can not be mixed");
-                InBits = inBits;
-                return number * new Num(factor);
-            }
-            _pos = before;
-            return number;
+            return Decimal(digits, exponent);
         }
 
         Num Digits(int radix)

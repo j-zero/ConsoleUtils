@@ -29,7 +29,7 @@ The solution is organised in the solution folders *Libraries*, *Tools* and *Prot
 
 | Executable | Purpose | Platform | Uses | LOC |
 |---|---|---|---|---:|
-| `bits` | show what a number or text can mean, calculator with formulas | any | cross | 3431 |
+| `bits` | show what a number or text can mean, calculator with formulas and units | any | cross | 4785 |
 | `certy` | show the TLS certificate (and chain) of `host:port` | any | cross | 700 |
 | `chaos` | shuffle, sort and de-duplicate lines of text | any | cross | 322 |
 | `coffee` | keep the system awake, optionally while running a command | win | cross, win | 196 |

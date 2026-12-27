@@ -7,6 +7,10 @@
     <BaseOutputPath>..\..\bin</BaseOutputPath>
   </PropertyGroup>
   <ItemGroup>
+    <!-- units and constants, more can be added in ~/.bitsrc -->
+    <None Update="scripts\*.bits" CopyToOutputDirectory="PreserveNewest" Link="scripts\bits\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\cross.core\cross.core.csproj" />
   </ItemGroup>
 </Project>

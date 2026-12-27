@@ -15,8 +15,4 @@
     <ProjectReference Include="..\windows.core\windows.core.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <PackageReference Include="System.Diagnostics.PerformanceCounter" />
-  </ItemGroup>
-
 </Project>

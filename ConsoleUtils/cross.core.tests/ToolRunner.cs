@@ -5,7 +5,12 @@ public abstract class ToolRunner : IDisposable
 {
     protected readonly string directory = Directory.CreateTempSubdirectory("consoleutils-tests-").FullName;
 
-    public virtual void Dispose() => Directory.Delete(directory, true);
+    public virtual void Dispose()
+    {
+        foreach (var file in new DirectoryInfo(directory).EnumerateFiles("*", SearchOption.AllDirectories))
+            file.Attributes = FileAttributes.Normal; // git writes its objects read-only, Windows does not delete those
+        Directory.Delete(directory, true);
+    }
 
     protected string Write(string name, string text)
     {

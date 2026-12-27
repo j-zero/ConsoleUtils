@@ -109,7 +109,7 @@ public class WindowsToolTests : ToolRunner
     {
         var result = Run("free");
         Assert.Equal(0, result.ExitCode);
-        Assert.NotEqual("", result.Output.Trim());
+        Assert.Matches(@"RAM Usage:\t\d+/[1-9]\d*MB, [1-9]\d*MB free", result.Output);
     }
 
     [Theory]

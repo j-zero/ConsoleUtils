@@ -79,7 +79,6 @@ Versions are defined once in `ConsoleUtils/Directory.Packages.props`.
 | `System.Management` | `windows.core` |
 | `System.Drawing.Common` | `img`, `kb` (through Windows Forms) |
 | `System.Diagnostics.EventLog` | `events` |
-| `System.Diagnostics.PerformanceCounter` | `free` |
 | `System.Security.Cryptography.ProtectedData` | `hekate` |
 | `System.Data.OleDb` | `seek` |
 | `TimeZoneNames` | `d` |

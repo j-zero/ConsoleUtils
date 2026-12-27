@@ -45,7 +45,6 @@ Answers on Stack Overflow (CC BY-SA):
 | `cross.core/EncodingHelper.cs` | https://stackoverflow.com/a/19283954 |
 | `cross.core/UnitHelper.cs`, `free/Program.cs`, `windows.core/FilesystemEntryInfo.cs` | https://stackoverflow.com/a/14488941 |
 | `hekate/CredentialManager.cs` | https://stackoverflow.com/a/22435672 |
-| `hexe/hexe.cs` | https://stackoverflow.com/a/38625726, https://stackoverflow.com/q/16252518 |
 | `tulpn/TCPTable.cs` | https://stackoverflow.com/a/577660 |
 | `windows.core/ParentProcessHelper.cs` | https://stackoverflow.com/a/3346055 |
 

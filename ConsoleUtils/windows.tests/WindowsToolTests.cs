@@ -1,0 +1,172 @@
+﻿using System.IO.Compression;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using Xunit;
+
+public class WindowsToolTests : ToolRunner
+{
+    [Fact]
+    public void HashReadsTheFileAndNotTheEmptyStdin()
+    {
+        var result = Run("hash", "--md5", Write("a.txt", "hello"));
+        Assert.Equal("5d41402abc4b2a76b9719d911017c592", result.Output.Trim());
+    }
+
+    [Theory]
+    [InlineData("hash", "--md5")]
+    [InlineData("file")]
+    [InlineData("img")]
+    [InlineData("list")]
+    [InlineData("unpack", "list")]
+    [InlineData("rip")]
+    [InlineData("kb", "remove")]
+    public void AMissingFileIsAnError(string tool, params string[] options)
+    {
+        var result = Run(tool, options.Append(Path.Combine(directory, "missing.txt")).ToArray());
+        Assert.Equal(1, result.ExitCode);
+        Assert.DoesNotContain("   at ", result.Error);
+    }
+
+    [Theory]
+    [InlineData("img")]
+    [InlineData("hekate", "write", "consoleutils-test", "-u", "user")]
+    [InlineData("hekate", "read", "consoleutils-test-missing")]
+    [InlineData("kb", "save", "abc", "file")]
+    [InlineData("list", "-s")]
+    public void WrongUseIsAnError(string tool, params string[] args)
+    {
+        var result = Run(tool, args);
+        Assert.Equal(1, result.ExitCode);
+        Assert.DoesNotContain("   at ", result.Error);
+    }
+
+    [Fact]
+    public void CoffeePassesOptionsAndExitCode()
+    {
+        Assert.Equal(3, Run("coffee", "--start", "cmd", "/c", "exit", "3").ExitCode);
+        Assert.Contains("-t", Run("coffee", "--start", "cmd", "/c", "echo", "-t").Output);
+    }
+
+    [Fact]
+    public void MkCreatesAFileWithSpaces()
+    {
+        string path = Path.Combine(directory, "with a space.txt");
+        Assert.Equal(0, Run("mk", path).ExitCode);
+        Assert.True(File.Exists(path));
+    }
+
+    [Fact]
+    public void FreeShowsTheMemory()
+    {
+        var result = Run("free");
+        Assert.Equal(0, result.ExitCode);
+        Assert.NotEqual("", result.Output.Trim());
+    }
+
+    [Theory]
+    [InlineData("127.0.0.1")]
+    [InlineData("::1")]
+    public void TulpnShowsListeners(string address)
+    {
+        var listener = new TcpListener(IPAddress.Parse(address), 0);
+        listener.Start();
+        try
+        {
+            var result = Run("tulpn");
+            Assert.Equal(0, result.ExitCode);
+            Assert.Contains($":{((IPEndPoint)listener.LocalEndpoint).Port}\n", result.Output);
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    // ---- unpack
+
+    string Zip(params string[] names)
+    {
+        string path = Path.Combine(directory, "test.zip");
+        using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
+        foreach (string name in names)
+            using (var writer = new StreamWriter(zip.CreateEntry(name).Open()))
+                writer.Write(name);
+        return path;
+    }
+
+    [Fact]
+    public void UnpackExtracts()
+    {
+        string target = Path.Combine(directory, "target");
+        Assert.Equal(0, Run("unpack", "extract", Zip("a.txt", "sub/b.txt"), "-o", target).ExitCode);
+        Assert.Equal("a.txt", File.ReadAllText(Path.Combine(target, "a.txt")));
+        Assert.Equal("sub/b.txt", File.ReadAllText(Path.Combine(target, "sub", "b.txt")));
+    }
+
+    [Fact]
+    public void UnpackStaysInTheTargetDirectory()
+    {
+        string target = Path.Combine(directory, "target");
+        Assert.Equal(1, Run("unpack", "extract", Zip("a.txt", "../evil.txt"), "-o", target).ExitCode);
+        Assert.False(File.Exists(Path.Combine(directory, "evil.txt")));
+        Assert.False(File.Exists(Path.Combine(target, "a.txt"))); // nothing is written at all
+    }
+
+    // ---- download
+
+    /// <summary>A server that gives the same answer to every request.</summary>
+    sealed class Server : IDisposable
+    {
+        readonly TcpListener listener = new TcpListener(IPAddress.Loopback, 0);
+        public string Url => $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/data.txt";
+
+        public Server(string status, string header = "")
+        {
+            listener.Start();
+            _ = Task.Run(async () =>
+            {
+                while (true)
+                {
+                    using var client = await listener.AcceptTcpClientAsync();
+                    var stream = client.GetStream();
+                    var reader = new StreamReader(stream, Encoding.ASCII);
+                    string request = await reader.ReadLineAsync();
+                    while (!string.IsNullOrEmpty(await reader.ReadLineAsync())) { }
+                    string body = request.StartsWith("HEAD") ? "" : "hello";
+                    await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nContent-Length: 5\r\n{header}Connection: close\r\n\r\n{body}"));
+                }
+            });
+        }
+
+        public void Dispose() => listener.Stop();
+    }
+
+    [Fact]
+    public void DownloadUsesTheGivenName()
+    {
+        using var server = new Server("200 OK");
+        string path = Path.Combine(directory, "other.txt");
+        Assert.Equal(0, Run("download", server.Url, "-P", "-O", path).ExitCode);
+        Assert.Equal("hello", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void AFailedDownloadKeepsTheOldFile()
+    {
+        using var server = new Server("404 Not Found");
+        string path = Write("old.txt", "important");
+        Assert.Equal(1, Run("download", server.Url, "-P", "-O", path).ExitCode);
+        Assert.Equal("important", File.ReadAllText(path));
+        Assert.Single(Directory.GetFiles(directory));
+    }
+
+    [Fact]
+    public void TheServerCannotChooseTheDirectory()
+    {
+        using var server = new Server("200 OK", "Content-Disposition: attachment; filename=\"..\\\\..\\\\evil.txt\"\r\n");
+        string inside = Directory.CreateDirectory(Path.Combine(directory, "a", "b")).FullName;
+        Assert.Equal(0, RunIn(inside, "download", server.Url, "-P").ExitCode);
+        Assert.Equal(Path.Combine(inside, "evil.txt"), Assert.Single(Directory.GetFiles(directory, "*", SearchOption.AllDirectories)));
+    }
+}

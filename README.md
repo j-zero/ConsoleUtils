@@ -57,7 +57,6 @@ A release is made from `main` with a tag. The GitHub workflow builds, tests and 
 | [`consoleutils.update`](TOOLS.md#consoleutilsupdate) | update ConsoleUtils from the latest GitHub release |
 | [`d`](TOOLS.md#d) | date, time, week number, Unix time and a calendar |
 | [`download`](TOOLS.md#download) | download a URL, optionally show headers |
-| [`ed`](TOOLS.md#ed) | line viewer, planned as a simple console editor (parked) |
 | [`events`](TOOLS.md#events) | read and export the Windows Event Log |
 | [`file`](TOOLS.md#file) | identify file types (magic, MIME type, encoding) |
 | [`free`](TOOLS.md#free) | CPU, RAM and drive usage |
@@ -65,7 +64,7 @@ A release is made from `main` with a tag. The GitHub workflow builds, tests and 
 | [`gremlins`](TOOLS.md#gremlins) | show strange characters in text files |
 | [`hash`](TOOLS.md#hash) | checksums and hashes (CRC, MD5, SHA, …) |
 | [`hekate`](TOOLS.md#hekate) | Windows Credential Manager utility |
-| [`hexe`](TOOLS.md#hexe) | hex viewer, developed further in [its own repository](https://github.com/j-zero/hexe) |
+| [`hexe`](https://github.com/j-zero/hexe) | hex viewer and editor, moved into its own repository |
 | [`img`](TOOLS.md#img) | show an image in the console |
 | [`kb`](TOOLS.md#kb) | clipboard for the console: text, html, rtf, csv, images, files, raw formats |
 | [`list`](TOOLS.md#list) | `ls`-like file listing |
@@ -80,7 +79,6 @@ A release is made from `main` with a tag. The GitHub workflow builds, tests and 
 | [`sudo`](TOOLS.md#sudo) | run a command elevated |
 | [`tulpn`](TOOLS.md#tulpn) | list listening TCP ports and their processes |
 | [`unpack`](TOOLS.md#unpack) | list and extract archives |
-| [`wiki`](TOOLS.md#wiki) | stub, no function yet |
 
 ## License
 

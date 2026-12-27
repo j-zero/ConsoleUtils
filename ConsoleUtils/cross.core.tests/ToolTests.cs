@@ -1,42 +1,7 @@
-﻿using System.Diagnostics;
-using Xunit;
+﻿using Xunit;
 
-/// <summary>Starts the tools as programs, with an empty stdin like in many scripts.</summary>
-public class ToolTests : IDisposable
+public class ToolTests : ToolRunner
 {
-    readonly string directory = Directory.CreateTempSubdirectory("consoleutils-tests-").FullName;
-
-    public void Dispose() => Directory.Delete(directory, true);
-
-    string Write(string name, string text)
-    {
-        string path = Path.Combine(directory, name);
-        File.WriteAllText(path, text);
-        return path;
-    }
-
-    static (int ExitCode, string Output, string Error) Run(string tool, params string[] args)
-    {
-        var info = new ProcessStartInfo("dotnet")
-        {
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-        info.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, tool + ".dll"));
-        foreach (string arg in args)
-            info.ArgumentList.Add(arg);
-        info.Environment["NO_COLOR"] = "1";
-        info.Environment["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "1";
-
-        using var process = Process.Start(info);
-        process.StandardInput.Close();
-        var error = process.StandardError.ReadToEndAsync();
-        string output = process.StandardOutput.ReadToEnd().Replace("\r\n", "\n");
-        process.WaitForExit();
-        return (process.ExitCode, output, error.Result);
-    }
-
     [Theory]
     [InlineData("a\nb\n", "2")]
     [InlineData("a\nb", "2")]

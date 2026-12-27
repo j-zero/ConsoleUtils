@@ -9,8 +9,6 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 
 | Tool | State | One-line summary |
 |---|:---:|---|
-| `wiki` | 🔴 | stub, prints "Hello, Wiki!" |
-| `ed` | 🔴 | parked: works as a pager, meant to become a simple console text editor |
 | `hash` | 🟡 | `--crc16` and `--crc64` not implemented |
 | `sudo` | 🟡 | works, does not wait and does not return the exit code |
 | `tulpn` | 🟡 | TCP listeners only |
@@ -24,22 +22,7 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 | `google` | 🟡 | works, only Google |
 | `mk`, `path`, `open` | 🟡 | work, take only one path |
 | `events` | 🟡 | works, some parts experimental |
-| `hexe` | 🟡 | very complete, open feature list in the code |
 | `gremlins`, `chaos`, `coffee`, `d`, `file`, `free`, `list`, `hekate`, `subnet`, `rmline`, `rip`, `kb`, `consoleutils.update` | 🟢 | finished |
-
----
-
-## 🔴 Half-finished
-
-### `wiki` – stub
-* **Does:** prints `Hello, Wiki!` (2 lines).
-* **To do:** decide what it should be (wiki lookup? Wikipedia summary?). Otherwise remove the project from the solution.
-
-### `ed` – line viewer / editor (parked)
-* **Plan:** `ed` is meant to become a simple text editor for the console. It stays as it is for now; nothing is blocked by it.
-* **Does:** shows a text file page-wise (arrows, PageUp/PageDown, space, `q`).
-* **Missing:** the code for changing a line (`lineChanger`) and for writing a modified file exists but is never called; it ends with `TODO: Delete the old file and replace it with the new file here`. Crashes without an argument. Reads the whole file, no encoding handling.
-* **To do:** decide *editor* or *pager*. If editor: cursor, insert/delete, save with atomic replace. If pager: remove the dead editing code and call it `view`/`pg`. In both cases: usage message, redirected-output check, `CursorVisible` restore on exit.
 
 ---
 
@@ -107,11 +90,6 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 * **Rough edges:** `--colored-log` is marked experimental; `Console_CancelKeyPress` still has a commented-out `NotImplementedException`; tool-specific palette `EventColors`.
 * **To do:** finish or drop the colored log.
 
-### `hexe`
-* The most complete tool (hex/binary/string view, search, cut, dump, paging). Open points are listed in the source:
-  `cut to binary, patch, remove, skip` (header), read all offsets first and then stream (`313`), alternate data streams on Windows (`521`), line numbers + gremlins (`728`), the `hybrid` mode is marked experimental.
-* **To do:** patch/replace bytes, skip/remove ranges, ADS display via `windows.core`.
-
 ---
 
 ## 🟢 Finished (only polish)
@@ -136,10 +114,10 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 
 ## Cross-cutting work (all tools)
 
-1. ~~Redirected input/output~~ **done:** `ConsoleHelper.Width`, `Height`, `IsInteractive`, `TryClear()`, `TrySetCursorVisible()` in `cross.core` never throw; the tools use them. `ed` and `log` say that they need a console instead of crashing.
+1. ~~Redirected input/output~~ **done:** `ConsoleHelper.Width`, `Height`, `IsInteractive`, `TryClear()`, `TrySetCursorVisible()` in `cross.core` never throw; the tools use them. `log` says that it needs a console instead of crashing.
 2. ~~"Press any key" from Explorer~~ **done:** `windows.core.ConsoleWindow.PauseIfStartedFromExplorer()` replaces the copies (only if a person can press a key).
 3. ~~Stack traces for bad input~~ **done:** `ConsoleHelper.Run(...)` wraps `Main` in `bits`, `img`, `download`, `certy`, `unpack`, `hash`, `free` and `tulpn`: one readable line and exit code 1. `CONSOLEUTILS_DEBUG=1` shows the complete exception. Tools that handle errors themselves are not wrapped yet.
 4. **Exit codes.** Better, but not checked for every tool.
-5. **Tests.** `cross.core.tests` covers the shared code and starts `bits`, `chaos`, `gremlins`, `rmline` and `subnet` as programs. The Windows tools have no automatic tests yet.
+5. **Tests.** `cross.core.tests` covers the shared code and starts `bits`, `chaos`, `gremlins`, `rmline` and `subnet` as programs. `windows.tests` starts `coffee`, `download`, `file`, `free`, `hash`, `hekate`, `img`, `kb`, `list`, `mk`, `rip`, `tulpn` and `unpack` on Windows. `events`, `log`, `seek`, `open`, `google`, `path` and `sudo` have none yet.
 6. **Tool-specific copies** of shared code: `rip` (own `FileAndDirectoryFilter`), `events` (`EventColors` palette, own `Loader`).
 7. **Measuring colored text.** Use `AnsiText` from `cross.core` (`VisibleLength`, `PadRightVisible`, `TruncateVisible`, `Strip`) instead of `string.Length`/`PadRight` on strings that went through `.Pastel()`. `list`, `unpack` and `tulpn` still pad before coloring and could use it.

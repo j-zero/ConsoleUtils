@@ -5,12 +5,12 @@ Most tools show all options with `--help`. How finished they are is in [STATUS.m
 
 **Platform:** *any* also builds and runs on Linux and macOS, *Windows* needs Windows.
 
-**Files:** [chaos](#chaos) · [ed](#ed) · [file](#file) · [gremlins](#gremlins) · [hash](#hash) · [hexe](#hexe) · [img](#img) · [list](#list) · [mk](#mk) · [open](#open) · [path](#path) · [rip](#rip) · [rmline](#rmline) · [seek](#seek) · [unpack](#unpack)
+**Files:** [chaos](#chaos) · [file](#file) · [gremlins](#gremlins) · [hash](#hash) · [hexe](https://github.com/j-zero/hexe) · [img](#img) · [list](#list) · [mk](#mk) · [open](#open) · [path](#path) · [rip](#rip) · [rmline](#rmline) · [seek](#seek) · [unpack](#unpack)
 **Clipboard and notes:** [kb](#kb) · [log](#log)
 **Network:** [certy](#certy) · [download](#download) · [google](#google) · [subnet](#subnet) · [tulpn](#tulpn)
 **System:** [coffee](#coffee) · [events](#events) · [free](#free) · [hekate](#hekate) · [sudo](#sudo)
 **Numbers and dates:** [bits](#bits) · [d](#d)
-**Others:** [consoleutils.update](#consoleutilsupdate) · [wiki](#wiki)
+**Others:** [consoleutils.update](#consoleutilsupdate)
 
 ## bits
 
@@ -108,12 +108,6 @@ Downloads a file. *Platform: Windows*
 | `-t`, `--timeout <n>` | timeout in milliseconds, none if missing |
 | `-p`, `--proxy <url>` / `-P`, `--no-proxy` | another proxy or none |
 
-## ed
-
-Shows a text file page by page: arrow keys, PgUp/PgDn, Space, `q` to quit. It is meant to become an editor, but cannot change files yet. *Platform: Windows*
-
-    ed <file>
-
 ## events
 
 Shows the events of the Windows Event Log as they arrive, and writes them into a log file. *Platform: Windows*
@@ -199,14 +193,6 @@ Lists, reads, writes and deletes entries of the Windows Credential Manager of th
 | `-s`, `--string` | show as text |
 
 Passwords given as an argument end up in the history of the shell. `dump` shows the passwords of all entries.
-
-## hexe
-
-Hex viewer. *Platform: any*
-
-    hexe file.bin
-
-hexe is developed further in [its own repository](https://github.com/j-zero/hexe): with an editor, a shell, a comparison and more. The version here is an older one that only shows files, see `hexe --help`.
 
 ## img
 
@@ -351,7 +337,3 @@ Lists and extracts archives: 7z, zip, rar, tar, gz, iso, cab and more. *Platform
     unpack extract archive.7z -o target
 
 `-o`, `--outdir <directory>` is the current directory if missing, `-O`, `--overwrite` replaces existing files, `-v` shows more. Encrypted archives are not supported.
-
-## wiki
-
-A stub, it does nothing useful yet. *Platform: any*

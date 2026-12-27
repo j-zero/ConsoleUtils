@@ -36,7 +36,6 @@ The solution is organised in the solution folders *Libraries*, *Tools* and *Prot
 | `consoleutils.update` | self-updater: checks the latest GitHub release, verifies its SHA-256, replaces files in use, rolls back on errors | win | cross | 470 |
 | `d` | date/time overview: week, day of year, UTC, Unix time, Swatch beats, calendar | any | cross | 77 |
 | `download` | download a URL, optionally show headers | win | cross, win | 328 |
-| `ed` | line viewer for text files, planned as a simple console editor (parked) | win | cross, win | 276 |
 | `events` | read / export the Windows Event Log (XML, append) | win | cross, win | 620 |
 | `file` | identify file type: magic description, MIME type, encoding | win | cross, win | 105 |
 | `free` | CPU, RAM and drive usage | win | cross, win | 169 |
@@ -44,7 +43,6 @@ The solution is organised in the solution folders *Libraries*, *Tools* and *Prot
 | `gremlins` | show strange / invisible characters in text files | any | cross | 558 |
 | `hash` | checksums and hashes (CRC32/64, ELF32, MD5, SHA1, SHA256 …) | win | cross, win | 185 |
 | `hekate` | Windows Credential Manager utility | win | cross, win | 661 |
-| `hexe` | hex viewer | any | cross | 1013 |
 | `img` | render an image in the console | win | cross | 150 |
 | `kb` | console clipboard tool (text, html, rtf, csv, images, files, raw formats) | win | cross | 1057 |
 | `list` | `ls`-like file listing with owner, attributes, MIME info, ADS | win | cross, win | 867 |
@@ -59,7 +57,6 @@ The solution is organised in the solution folders *Libraries*, *Tools* and *Prot
 | `sudo` | run a command elevated | win | cross, win | 163 |
 | `tulpn` | list listening TCP ports with the owning process command line | win | cross, win | 249 |
 | `unpack` | list / extract archives (7-Zip) | win | cross, win, SevenZipExtractor | 242 |
-| `wiki` | stub ("Hello, Wiki!") | any | – | 2 |
 
 ## Libraries
 

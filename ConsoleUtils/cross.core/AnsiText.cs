@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text;
-using System.Text.RegularExpressions;
 
 namespace Pastel
 {
@@ -11,20 +10,57 @@ namespace Pastel
     /// </summary>
     public static class AnsiText
     {
-        // CSI sequences (colors, cursor, ...) ESC [ ... final, OSC sequences (titles, hyperlinks) ESC ] ... BEL or ESC \, and two-character sequences
-        private static readonly Regex AnsiSequence = new(
-            @"\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)|[@-Z\\-_])",
-            RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        /// <summary>
+        /// Length of the escape sequence at this position, 0 if there is none: CSI sequences (colors, cursor, ...) ESC [ ... final,
+        /// OSC sequences (titles, hyperlinks) ESC ] ... BEL or ESC \, and two-character sequences.
+        /// </summary>
+        private static int SequenceLength(string s, int start)
+        {
+            if (s[start] != '\u001b' || start + 1 >= s.Length)
+                return 0;
+
+            int pos = start + 2;
+            char kind = s[start + 1];
+            if (kind == '[')
+            {
+                while (pos < s.Length && s[pos] >= '0' && s[pos] <= '?')
+                    pos++;
+                while (pos < s.Length && s[pos] >= ' ' && s[pos] <= '/')
+                    pos++;
+                return pos < s.Length && s[pos] >= '@' && s[pos] <= '~' ? pos + 1 - start : 0;
+            }
+            if (kind == ']')
+            {
+                while (pos < s.Length && s[pos] != '\u0007' && s[pos] != '\u001b')
+                    pos++;
+                if (pos < s.Length && s[pos] == '\u0007')
+                    return pos + 1 - start;
+                if (pos + 1 < s.Length && s[pos + 1] == '\\')
+                    return pos + 2 - start;
+            }
+            return kind >= '@' && kind <= '_' ? 2 : 0;
+        }
 
         /// <summary>True if the string contains escape sequences.</summary>
-        public static bool HasAnsi(this string input) => input != null && input.Contains('\u001b') && AnsiSequence.IsMatch(input);
+        public static bool HasAnsi(this string input) => input != null && input.Strip().Length != input.Length;
 
         /// <summary>The string without any escape sequences.</summary>
         public static string Strip(this string input)
         {
             if (string.IsNullOrEmpty(input) || !input.Contains('\u001b'))
                 return input;
-            return AnsiSequence.Replace(input, "");
+
+            var result = new StringBuilder(input.Length);
+            int pos = 0;
+            while (pos < input.Length)
+            {
+                int length = SequenceLength(input, pos);
+                if (length > 0)
+                    pos += length;
+                else
+                    result.Append(input[pos++]);
+            }
+            return result.ToString();
         }
 
         /// <summary>
@@ -36,8 +72,12 @@ namespace Pastel
             if (string.IsNullOrEmpty(input))
                 return 0;
 
+            input = input.Strip();
+            if (!input.AsSpan().ContainsAnyExceptInRange(' ', '~')) // plain ASCII
+                return input.Length;
+
             int width = 0;
-            foreach (var rune in input.Strip().EnumerateRunes())
+            foreach (var rune in input.EnumerateRunes())
                 width += RuneWidth(rune);
             return width;
         }
@@ -95,12 +135,12 @@ namespace Pastel
             int pos = 0;
             while (pos < input.Length)
             {
-                var m = AnsiSequence.Match(input, pos);
-                if (m.Success && m.Index == pos)
+                int length = SequenceLength(input, pos);
+                if (length > 0)
                 {
-                    result.Append(m.Value);
+                    result.Append(input, pos, length);
                     sawAnsi = true;
-                    pos += m.Length;
+                    pos += length;
                     continue;
                 }
 

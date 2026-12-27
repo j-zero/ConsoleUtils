@@ -14,7 +14,8 @@ Most tools show all options with `--help`. How finished they are is in [STATUS.m
 
 ## bits
 
-Shows a number as decimal, hex, octal and binary, and what it means as a color, a date or a size. *Platform: any*
+Guesses what an input is and shows everything it can mean: a number as decimal, hex, octal and binary, as a color, a date and a size,
+hex bytes as a hex dump, other text as Rot13 and Base64. *Platform: any*
 
     bits 255
     bits 0xff            # also ff or #ff

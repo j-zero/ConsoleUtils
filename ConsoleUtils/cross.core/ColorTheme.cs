@@ -1,5 +1,4 @@
-﻿using System.Collections.Generic;
-/// <summary>
+﻿/// <summary>
 /// The colors of all tools. Only names of terminal colors (see Pastel), so that everything fits the color theme of the console.
 /// "default" is the text color of the terminal, "bright-black" is the grey for secondary information.
 /// </summary>
@@ -34,29 +33,25 @@ public class ColorTheme
     public static string Text { get { return "default"; } }
     public static string DarkText { get { return "bright-black"; } }
 
-    private static readonly Dictionary<FileTypes, string> FileTypeColors = new Dictionary<FileTypes, string>()
-    {
-        {FileTypes.Image, "magenta" },
-        {FileTypes.Video, "bold magenta" },
-        {FileTypes.Executable, "bold green" },
-        {FileTypes.Script, "bold green" },
-        {FileTypes.Sourcecode, "bold yellow" },
-        {FileTypes.Document, "green" },
-        {FileTypes.Music, "cyan" },
-        {FileTypes.Archive, "red" },
-        {FileTypes.Cryptography,"bright-green" },
-        {FileTypes.Immediate, "yellow" },
-        {FileTypes.Temp, "bright-black" },
-        {FileTypes.OtherKnown, File },
-        {FileTypes.Unknown, UnknownFileType }
-
-    };
-
     public static string GetColorByFileType(FileTypes Type)
     {
-        if (FileTypeColors.ContainsKey(Type))
-            return FileTypeColors[Type];
-        return null;
+        switch (Type)
+        {
+            case FileTypes.Image: return "magenta";
+            case FileTypes.Video: return "bold magenta";
+            case FileTypes.Executable: return "bold green";
+            case FileTypes.Script: return "bold green";
+            case FileTypes.Sourcecode: return "bold yellow";
+            case FileTypes.Document: return "green";
+            case FileTypes.Music: return "cyan";
+            case FileTypes.Archive: return "red";
+            case FileTypes.Cryptography: return "bright-green";
+            case FileTypes.Immediate: return "yellow";
+            case FileTypes.Temp: return "bright-black";
+            case FileTypes.OtherKnown: return File;
+            case FileTypes.Unknown: return UnknownFileType;
+            default: return null;
+        }
     }
     public static string GetColorByExtension(string Extension)
     {

@@ -51,6 +51,11 @@ jobs:
           dotnet test windows.tests --configuration Release --no-restore
         working-directory: ./ConsoleUtils
 
+      # after the tests, because they build again. Without this step .NET compiles the tools at every start.
+      - name: Precompile
+        run: dotnet msbuild precompile/precompile.proj -restore -t:Precompile
+        working-directory: ./ConsoleUtils
+
       - name: Smoke test
         run: |
           foreach ($t in 'list', 'gremlins', 'chaos', 'hash', 'kb', 'consoleutils.update') {

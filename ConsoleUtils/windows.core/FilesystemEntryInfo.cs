@@ -117,9 +117,9 @@ public class FilesystemEntryInfo
         }
     }
 
-    public string HumanReadbleSize { get { return _humanReadbleSize; } }
-    public string HumanReadbleSizeSuffix { get { return _humanReadbleSizeSuffix; } }
-    public string HumanReadableLastWriteTime { get { return _formatDateTimeHumanReadable(_lastWriteTime); } }
+    public string HumanReadbleSize { get { return IsFile ? UnitHelper.GetHumanReadableSize(Length).Item1 : string.Empty; } }
+    public string HumanReadbleSizeSuffix { get { return IsFile ? UnitHelper.GetHumanReadableSize(Length).Item2 : null; } }
+    public string HumanReadableLastWriteTime { get { return _formatDateTimeHumanReadable(LastWriteTime); } }
 
 
     private X509Certificate2 ReadCertificate()
@@ -191,9 +191,11 @@ public class FilesystemEntryInfo
         
     }
 
-    public DateTime CreationTime { get; private set; }
-    public DateTime LastAccessTime { get; private set; }
-    public DateTime LastWriteTime { get; private set; }
+    // the conversion to local time takes longer than reading the entry, so it is only done when needed
+    private FileSystemInfo _info => (FileSystemInfo)_fileInfo ?? _directoryInfo;
+    public DateTime CreationTime => _info?.CreationTime ?? DateTime.MinValue;
+    public DateTime LastAccessTime => _info?.LastAccessTime ?? DateTime.MinValue;
+    public DateTime LastWriteTime => _info?.LastWriteTime ?? DateTime.MinValue;
 
     public FileTypes FileType
     {
@@ -201,12 +203,12 @@ public class FilesystemEntryInfo
         {
             if (this.IsDirectory)
                 return FileTypes.Directory;
-            if (!_fileType.HasValue)
-                _fileType = FileDefinitions.GetFileTypeByExtension(string.IsNullOrEmpty(this.Extension) ? this.Name : this.Extension); // Makefile
-            return _fileType.Value;
+            if (_fileType < 0)
+                _fileType = (int) FileDefinitions.GetFileTypeByExtension(string.IsNullOrEmpty(this.Extension) ? this.Name : this.Extension); // Makefile
+            return (FileTypes)_fileType;
         }
     }
-    private FileTypes? _fileType;
+    private int _fileType = -1;
 
     public IEnumerable<NtfsDataStreams.FileDataStream> AlternateDataStreams
     {
@@ -261,9 +263,6 @@ public class FilesystemEntryInfo
 
     private FileInfo _fileInfo;
     private DirectoryInfo _directoryInfo;
-    private string _humanReadbleSizeSuffix;
-    private string _humanReadbleSize = string.Empty;
-    private DateTime _lastWriteTime = DateTime.MinValue;
     private string _parentDirectory = string.Empty;
     //private string _humanReadableLastAccessTime = String.Empty;
 
@@ -291,10 +290,6 @@ public class FilesystemEntryInfo
         this.Exists = true;
         this.Name = info.Name;
         this.FullPath = info.FullName;
-        _lastWriteTime = info.LastWriteTime;
-        this.CreationTime = info.CreationTime;
-        this.LastAccessTime = info.LastAccessTime;
-        this.LastWriteTime = _lastWriteTime;
 
         if ((_attributes & System.IO.FileAttributes.Directory) != 0)
         {
@@ -307,7 +302,6 @@ public class FilesystemEntryInfo
         {
             _fileInfo = info as FileInfo ?? new FileInfo(info.FullName);
             this.IsFile = true;
-            CalculateHumanReadableSize(_fileInfo.Length);
             if (_fileInfo.DirectoryName != null)
                 this._parentDirectory = _fileInfo.DirectoryName;
         }
@@ -328,12 +322,7 @@ public class FilesystemEntryInfo
             this.Exists = true;
             this.IsFile = true;
             this.Name = _fileInfo.Name;
-            _lastWriteTime = _fileInfo.LastWriteTime;
-            this.CreationTime = _fileInfo.CreationTime;
-            this.LastAccessTime = _fileInfo.LastAccessTime;
-            this.LastWriteTime = _fileInfo.LastWriteTime;
 
-            CalculateHumanReadableSize(_fileInfo.Length);
             this._parentDirectory = _fileInfo.Directory.FullName;
             //this.Owner = System.IO.File.GetAccessControl(path).GetOwner(typeof(System.Security.Principal.NTAccount)).ToString();
             //this.ReadOnly = _fileInfo.Attributes.HasFlag(System.IO.FileAttributes.ReadOnly);
@@ -346,10 +335,6 @@ public class FilesystemEntryInfo
             this.Exists = true;
             this.IsDirectory = true;
             this.Name = _directoryInfo.Name;
-            _lastWriteTime = _directoryInfo.LastWriteTime;
-            this.CreationTime = _directoryInfo.CreationTime;
-            this.LastAccessTime = _directoryInfo.LastAccessTime;
-            this.LastWriteTime = _directoryInfo.LastWriteTime;
             if (_directoryInfo.Parent != null)
                 this._parentDirectory = _directoryInfo.Parent.FullName;
             //this.Owner = System.IO.Directory.GetAccessControl(path).GetOwner(typeof(System.Security.Principal.NTAccount)).ToString();
@@ -587,9 +572,9 @@ public class FilesystemEntryInfo
             }
 
             // files inheriting the same ACL share the result
-            string sddl = security.GetSecurityDescriptorSddlForm(AccessControlSections.Access);
+            string descriptor = Convert.ToBase64String(security.GetSecurityDescriptorBinaryForm()); // much faster than the text form
             bool cached;
-            if (_writeCache.TryGetValue(sddl, out cached))
+            if (_writeCache.TryGetValue(descriptor, out cached))
                 return cached;
 
             // SIDs instead of NTAccount: no (slow) account name lookup for every rule
@@ -617,7 +602,7 @@ public class FilesystemEntryInfo
             }
 
             result = result && !denied;
-            _writeCache.TryAdd(sddl, result);
+            _writeCache.TryAdd(descriptor, result);
             return result;
         }
         catch
@@ -730,12 +715,6 @@ public class FilesystemEntryInfo
 
     // based on https://stackoverflow.com/a/14488941
 
-    private void CalculateHumanReadableSize(Int64 value, int factor = 1024, int decimalPlaces = 1)
-    {
-        (string size, string suffix) = UnitHelper.GetHumanReadableSize(value, factor, decimalPlaces);
-        this._humanReadbleSize = size;
-        this._humanReadbleSizeSuffix = suffix;
-    }
 
 
 

@@ -34,9 +34,7 @@ namespace Pastel
     using System.Collections.Generic;
     using System.Drawing;
     using System.Globalization;
-    using System.Linq;
     using System.Runtime.InteropServices;
-    using System.Text.RegularExpressions;
 
 
     /// <summary>
@@ -86,7 +84,8 @@ namespace Pastel
         // Real RGB values are only for things that are a color themselves (the pixels of an image, a color sample).
         private static readonly string[] _colorNames = { "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white" };
 
-        private static readonly ConcurrentDictionary<(string, bool), string> _codes = new ConcurrentDictionary<(string, bool), string>();
+        private static readonly ConcurrentDictionary<string, string> _foregroundCodes = new ConcurrentDictionary<string, string>();
+        private static readonly ConcurrentDictionary<string, string> _backgroundCodes = new ConcurrentDictionary<string, string>();
 
         /// <summary>
         /// Translates a color into the parameters of the escape sequence, e.g. "bold blue" into "1;34".
@@ -95,32 +94,36 @@ namespace Pastel
         /// </summary>
         private static string GetCode(string color, bool background)
         {
-            return _codes.GetOrAdd((color, background), static key =>
-            {
-                var codes = new List<string>();
-                foreach (string word in key.Item1.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-                {
-                    bool bright = word.StartsWith("bright-", StringComparison.Ordinal);
-                    int index = Array.IndexOf(_colorNames, bright ? word.Substring(7) : word);
-                    int offset = key.Item2 ? 10 : 0;
+            return background
+                ? _backgroundCodes.GetOrAdd(color, static c => ParseColor(c, true))
+                : _foregroundCodes.GetOrAdd(color, static c => ParseColor(c, false));
+        }
 
-                    if (index >= 0)
-                        codes.Add(((bright ? 90 : 30) + index + offset).ToString(CultureInfo.InvariantCulture));
-                    else if (word == "default")
-                        codes.Add(key.Item2 ? "49" : "39");
-                    else if (word == "bold")
-                        codes.Add("1");
-                    else if (word == "underline")
-                        codes.Add("4");
-                    else if (word == "reverse")
-                        codes.Add("7");
-                    else if (int.TryParse(word.TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int rgb))
-                        codes.Add(GetCode(Color.FromArgb(rgb), key.Item2));
-                    else
-                        throw new ArgumentException($"unknown color \"{word}\"");
-                }
-                return string.Join(";", codes);
-            });
+        private static string ParseColor(string color, bool background)
+        {
+            var codes = new List<string>();
+            foreach (string word in color.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                bool bright = word.StartsWith("bright-", StringComparison.Ordinal);
+                int index = Array.IndexOf(_colorNames, bright ? word.Substring(7) : word);
+                int offset = background ? 10 : 0;
+
+                if (index >= 0)
+                    codes.Add(((bright ? 90 : 30) + index + offset).ToString(CultureInfo.InvariantCulture));
+                else if (word == "default")
+                    codes.Add(background ? "49" : "39");
+                else if (word == "bold")
+                    codes.Add("1");
+                else if (word == "underline")
+                    codes.Add("4");
+                else if (word == "reverse")
+                    codes.Add("7");
+                else if (int.TryParse(word.TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int rgb))
+                    codes.Add(GetCode(Color.FromArgb(rgb), background));
+                else
+                    throw new ArgumentException($"unknown color \"{word}\"");
+            }
+            return string.Join(";", codes);
         }
 
         private static string GetCode(Color color, bool background) => $"{(background ? 48 : 38)};2;{color.R};{color.G};{color.B}";
@@ -135,9 +138,6 @@ namespace Pastel
 
         private const string Reset = "\u001b[0m";
 
-        [GeneratedRegex("(?:\u001b\\[0m)+(?!$)")]
-        private static partial Regex InnerReset();
-
         private static string Wrap(string input, string code)
         {
             if (!_enabled || string.IsNullOrEmpty(input) || code.Length == 0)
@@ -145,9 +145,13 @@ namespace Pastel
 
             string start = "\u001b[" + code + "m";
             // a colored part inside ends with a reset, after it the outer color has to go on
-            if (input.Contains(Reset, StringComparison.Ordinal))
-                input = InnerReset().Replace(input, Reset + start);
-            return start + input + (input.EndsWith(Reset, StringComparison.Ordinal) ? "" : Reset);
+            int end = input.Length;
+            while (input.AsSpan(0, end).EndsWith(Reset, StringComparison.Ordinal))
+                end -= Reset.Length;
+            string content = input.Substring(0, end);
+            if (content.Contains(Reset, StringComparison.Ordinal))
+                content = content.Replace(Reset, Reset + start, StringComparison.Ordinal);
+            return start + content + Reset;
         }
 
         static ConsoleExtensions()
@@ -274,76 +278,32 @@ namespace Pastel
         /// <summary>
         /// Returns true if the environment variables indicate that colors should be disabled.
         /// </summary>
-        public static bool ColorsDisabled => HasEnvironmentVariable((key, value) => s_environmentVariableDetectors.Any(evd => evd(key, value)));
+        public static bool ColorsDisabled
+        {
+            get
+            {
+                // the environment of the process already contains the variables of the user and the machine
+                foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables())
+                    if (IsColorsDisabledBy((string)entry.Key, (string)entry.Value ?? ""))
+                        return true;
+                return false;
+            }
+        }
 
         // https://force-color.org/, NO_COLOR wins
         public static bool ColorsForced => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("FORCE_COLOR"))
             && Environment.GetEnvironmentVariable("FORCE_COLOR") != "0"
             && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NO_COLOR"));
 
-        private static readonly Func<string, string, bool>[] s_environmentVariableDetectors = {
-                                                                                                 IsBitbucketEnvironmentVariableKey,
-                                                                                                 IsTeamCityEnvironmentVariableKey,
-                                                                                                 NoColor,
-                                                                                                 IsGitHubAction,
-                                                                                                 IsCI,
-                                                                                                 IsJenkins
-                                                                                             };
-
-        private static bool IsBitbucketEnvironmentVariableKey(string key, string value)
+        private static bool IsColorsDisabledBy(string key, string value)
         {
-            return key.StartsWith("BITBUCKET_", StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static bool IsTeamCityEnvironmentVariableKey(string key, string value)
-        {
-            return key.StartsWith("TEAMCITY_", StringComparison.OrdinalIgnoreCase);
-        }
-
-        // https://no-color.org/
-        private static bool NoColor(string key, string value)
-        {
-            return key.Equals("NO_COLOR", StringComparison.OrdinalIgnoreCase) && value.Length > 0;
-        }
-
-        // Set by GitHub Actions
-        private static bool IsGitHubAction(string key, string value)
-        {
-            return key.StartsWith("GITHUB_ACTION", StringComparison.OrdinalIgnoreCase);
-        }
-
-        // Set by GitHub Actions and Travis CI
-        private static bool IsCI(string key, string value)
-        {
-            return key.Equals("CI", StringComparison.OrdinalIgnoreCase)
-                && (value.Equals("true", StringComparison.OrdinalIgnoreCase)
-                || value.Equals("1", StringComparison.OrdinalIgnoreCase));
-        }
-
-        // Detect Jenkins enviroment
-        private static bool IsJenkins(string key, string value)
-        {
-            return key.StartsWith("JENKINS_URL", StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static bool HasEnvironmentVariable(Func<string, string, bool> environmentDetectorPredicate)
-        {
-            var processKeys = EnumerateEnvironmentVariables(EnvironmentVariableTarget.Process);
-            var userKeys = EnumerateEnvironmentVariables(EnvironmentVariableTarget.User);
-            var machineKeys = EnumerateEnvironmentVariables(EnvironmentVariableTarget.Machine);
-
-            return processKeys
-                .Concat(userKeys)
-                .Concat(machineKeys)
-                .Any(kvp => environmentDetectorPredicate(kvp.Key, kvp.Value));
-        }
-
-        private static IEnumerable<KeyValuePair<string, string>> EnumerateEnvironmentVariables(EnvironmentVariableTarget target)
-        {
-            foreach (var entry in Environment.GetEnvironmentVariables(target).OfType<DictionaryEntry>())
-            {
-                yield return new KeyValuePair<string, string>(entry.Key.ToString(), entry.Value?.ToString() ?? string.Empty);
-            }
+            const StringComparison ignoreCase = StringComparison.OrdinalIgnoreCase;
+            return key.Equals("NO_COLOR", ignoreCase) && value.Length > 0 // https://no-color.org/
+                || key.Equals("CI", ignoreCase) && (value.Equals("true", ignoreCase) || value == "1") // GitHub Actions, Travis CI
+                || key.StartsWith("GITHUB_ACTION", ignoreCase)
+                || key.StartsWith("BITBUCKET_", ignoreCase)
+                || key.StartsWith("TEAMCITY_", ignoreCase)
+                || key.StartsWith("JENKINS_URL", ignoreCase);
         }
     }
 }

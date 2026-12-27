@@ -36,6 +36,17 @@ public class CmdParameter
     {
         this.Type = Type;
         this.Value = Value;
+
+        if (Value == null)
+            return;
+        if (Value is string text) // no exceptions for normal text, they take milliseconds at the start of a program
+        {
+            if (long.TryParse(text, out long number)) IntValue = number;
+            if (bool.TryParse(text, out bool flag)) BoolValue = flag;
+            if (decimal.TryParse(text, out decimal exact)) DecimalValue = exact;
+            return;
+        }
+
         try { IntValue = Convert.ToInt64(Value); } catch { }
         try { this.BoolValue = Convert.ToBoolean(Value); } catch { }
         try { this.DecimalValue = Convert.ToDecimal(Value); } catch { }
@@ -211,7 +222,7 @@ public class CmdParser : KeyedCollection<string, CmdOption>
 
     public bool HasFlag(string flag)
     {
-        return this[flag].Bool;
+        return this[flag].Values[0].BoolValue;
     }
     public bool HasVerb(string verb)
     {
@@ -359,8 +370,8 @@ public class CmdParser : KeyedCollection<string, CmdOption>
                 }
 
                 // in front of the rest: in "-hn 5" the 5 belongs to -n
-                foreach (char c in p.Reverse())
-                    fifo.AddFirst($"{_shortParamPrefix}{c.ToString()}");
+                for (int i = p.Length - 1; i >= 0; i--)
+                    fifo.AddFirst(_shortParamPrefix + p[i]);
 
                 continue;
             }

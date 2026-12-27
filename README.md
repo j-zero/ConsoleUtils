@@ -18,6 +18,7 @@ Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 ```powershell
 cd ConsoleUtils
 dotnet build ConsoleUtils.sln --configuration Release -p:Platform=x64
+dotnet msbuild precompile/precompile.proj -restore -t:Precompile    # optional, the tools start faster
 ```
 
 All executables end up in `bin\` in the repository root. Add that folder to your `PATH`.

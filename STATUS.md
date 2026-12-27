@@ -15,7 +15,7 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 | `unpack` | 🟡 | list/extract works, no progress, no password option |
 | `download` | 🟡 | works (with progress), no stdout mode, no resume |
 | `img` | 🟡 | works for images, no usage text, no size options |
-| `bits` | 🟡 | works, hex/octal/binary up to 64 bit |
+| `bits` | 🟢 | finished, exact calculator for formulas |
 | `certy` | 🟡 | works, no `--timeout`/`--sni` options |
 | `seek` | 🟡 | works, needs the Windows Search index |
 | `log` | 🟡 | works, error handling missing, small command set |
@@ -59,8 +59,9 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 * **To do:** usage text, `--width/--height`, consider `ImageSharp` to become cross-platform.
 
 ### `bits`
-* Converts numbers/bits. Exact up to 28 digits.
-* **To do:** nothing urgent.
+* Shows what an input can mean and calculates: `Input` reads numbers, `Parser`, `Expr`, `Functions`, `Algebra` and `Calculator` are the calculator,
+  `Report` writes. Exact with any number of digits, checked against SymPy with random formulas.
+* **Missing:** limits, matrices, systems of equations that are not linear.
 
 ### `certy`
 * Shows TLS certificate, chain and PEM of `host:port`.

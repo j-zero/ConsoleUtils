@@ -1,611 +1,346 @@
-﻿using Pastel;
-using System;
+﻿using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using System.Drawing;
-using System.Text.RegularExpressions;
 using System.Globalization;
-using System.Buffers.Binary;
-using static System.Runtime.InteropServices.JavaScript.JSType;
+using System.Linq;
+using System.Numerics;
+using System.Text;
+using System.Threading;
+using Pastel;
 
-
-[assembly: System.Reflection.AssemblyVersion("0.3.*")]
+[assembly: System.Reflection.AssemblyVersion("0.4.*")]
 namespace bits
 {
+    /// <summary>Shows what an input can mean and calculates.</summary>
     internal class bits
     {
-        // static long firstTick = 621355968000000000;
+        const string color1 = "bright-green";
+        const string color2 = "green";
 
-        static decimal value = 0; // exact up to 28 digits, a double only up to 15
-        //static long int_value = 0;
+        static readonly Calculator calculator = new();
 
-        static bool isBits = false;
-        static string color1 = "bright-green";
-        static string color2 = "green";
-        static int padRight = 16;
-
-        enum DataTypes
+        // the same names on the command line and as commands
+        static readonly string[][] options =
         {
-            Decimal,
-            Hexadecimal,
-            Octal,
-            Dual
-        }
+            new[] { "all", "a", "show everything a number can mean, also what is not likely" },
+            new[] { "short", "s", "only the result" },
+            new[] { "hex", "x", "only the result in hex" },
+            new[] { "decimal", "d", "only the result in decimal, fractions as a decimal number" },
+            new[] { "octal", "o", "only the result in octal" },
+            new[] { "binary", "b", "only the result in binary" },
+            new[] { "help", "h", "show this help" },
+        };
+        static string output = ""; // name of the option, "" for the normal output
 
-        static CmdParser cmd;
-        static int Main(string[] args) => ConsoleHelper.Run(() => { MainCore(args); return 0; });
-
-        static void MainCore(string[] args)
+        static int Main(string[] args) => ConsoleHelper.Run(() =>
         {
-
-
-            cmd = new CmdParser(args)
+            Console.OutputEncoding = new UTF8Encoding(false); // √, ≈ and characters
+            int result = 0;
+            Exception error = null;
+            // functions that call themselves need a large stack
+            var thread = new Thread(() =>
             {
-                { "help", "", CmdCommandTypes.FLAG, "Show this help." },
-                { "data", "d", CmdCommandTypes.PARAMETER, new CmdParameters() {
-                    { CmdParameterTypes.STRING, null }
-                }, "input data" }
-            };
+                try { result = MainCore(args); }
+                catch (Exception ex) { error = ex; }
+            }, 128 * 1024 * 1024);
+            thread.Start();
+            thread.Join();
+            if (error != null)
+                throw error;
+            return result;
+        });
 
-            cmd.DefaultParameter = "data";
-            try
-            {
-                cmd.Parse();
-            }
-            catch (ArgumentException ex)
-            {
-                ConsoleHelper.WriteError(ex.Message);
-                Exit(1);
-            }
-
-            if (cmd.HasFlag("help"))
-                ShowLongHelp();
-
-            string data = null;
-            
-
-
-            if (cmd["data"].Strings.Length > 0 && cmd["data"].Strings[0] != null)
-                data = cmd["data"].Strings[0];
-
-            if (data == null)
-            {
-                ShowVersion();
-                while (true)
-                {
-                    Console.Write("> ".Pastel(color1));
-                    data = Console.ReadLine();
-                    if (data == null) // end of the input
-                        break;
-                    data = data.Trim();
-                    if (data.Length > 0 && !Parse(data))
-                        ConsoleHelper.WriteError(ParseError);
-                }
-            }
-            else if (!Parse(data.Trim()))
-            {
-                Die(ParseError, 255);
-            }
-
-            Exit(0);
-        }
-
-        const string ParseError = "Can't parse input, or the number is too large.";
-
-        public static bool Parse(string data)
+        static int MainCore(string[] args)
         {
-            bool success = false;
-            isBits = false;
-            if (data.ToLower().StartsWith("0x") || data.ToLower().StartsWith("#") || (IsHex(data) && data.ToLower().Any(c => new char[] { 'a', 'b', 'c', 'd', 'e', 'f' }.Contains(c))))
+            var input = new List<string>();
+            foreach (string arg in args)
             {
-                // hex
-
-                if ((data.ToLower().StartsWith("0b") && data.Substring(2).All(c => c == '0' || c == '1')))
+                string name = arg.StartsWith("--") && arg.Length > 2 && char.IsLetter(arg[2]) ? arg.Substring(2)
+                    : arg.Length == 2 && arg[0] == '-' ? options.FirstOrDefault(o => o[1][0] == arg[1])?[0] : null;
+                if (name == null)
+                    input.Add(arg);
+                else if (!options.Any(o => o[0] == name))
+                    throw new ArgumentException($"Unknown option {arg}, use --help");
+                else if (name == "help")
                 {
-                    if (data.ToLower().StartsWith("0b"))
-                        data = data.Substring(2);
-                    // dual
-                    Console.WriteLine($"{"interpretation".PadRight(padRight).Pastel(color1)}: binary number");
-                    try
-                    {
-                        value = Convert.ToInt64(data, 2);
-                        success = true;
-                    }
-                    catch
-                    {
-                        success = false;
-                    }
-                }
-                else if (data.ToLower().StartsWith("0x"))
-                {
-                    string hexdata = data.Substring(2);
-                    ulong va = 0;
-                    success = ulong.TryParse(hexdata, System.Globalization.NumberStyles.HexNumber, null, out va);
-                    if (success)
-                        Console.WriteLine($"{"interpretation".PadRight(padRight).Pastel(color1)}: hex number");
-                    value = va;
-                }
-                else if (data.ToLower().StartsWith("#"))
-                {
-                    string hexdata = data.Substring(1);
-                    ulong va = 0;
-                    success = ulong.TryParse(hexdata, System.Globalization.NumberStyles.HexNumber, null, out va);
-                    if (success)
-                        Console.WriteLine($"{"interpretation".PadRight(padRight).Pastel(color1)}: hex number");
-                    value = va;
+                    ShowHelp(true);
+                    return 0;
                 }
                 else
-                {
-                    success = ulong.TryParse(data, System.Globalization.NumberStyles.HexNumber, null, out ulong va);
-                    if (success)
-                        Console.WriteLine($"{"interpretation".PadRight(padRight).Pastel(color1)}: hex number");
-                    value = va;
-                }
+                    Switch(name);
             }
 
-            else if (HasSISuffix(data, out decimal si_interpret_val, out string suffix))
+            if (input.Count == 0)
+                return Interactive();
+
+            // several numbers are shown one by one, everything else belongs together: bits 0b1010 << 2
+            bool single = input.Count > 1 && input.All(i => Input.Read(i) != null)
+                && !(input.All(i => i.Length == 2) && input.Any(i => Input.Read(i).Kind == Kind.Hex)); // de ad 01 are bytes
+            bool ok = true;
+            var parts = single ? input : new List<string> { string.Join(" ", input) };
+            for (int i = 0; i < parts.Count; i++)
             {
-                try
-                {
-                    int l = Array.FindIndex(UnitHelper.SizeSuffixes, x => x.ToLower() == suffix.ToLower());
-
-                    string unit_name = UnitHelper.SISuffixNames[suffix.ToLower()];
-                    Console.WriteLine($"{"interpretation".PadRight(padRight).Pastel(color1)}: {si_interpret_val} {unit_name}, Number with SI Prefix");
-
-                    for (int i = 0; i < l; i++)
-                        si_interpret_val *= 1000;
-
-                    value = si_interpret_val;
-                    success = true;
-                }
-                catch { success = false; }
+                if (i > 0 && output.Length == 0)
+                    Console.WriteLine();
+                ok &= Evaluate(parts[i].Trim(), false);
             }
+            return ok ? 0 : 255;
+        }
 
-            else if (HasByteSuffix(data, out decimal byte_interpret_value, out string byte_suffix, out isBits))
-            {
-                try
-                {
-                    string s = byte_suffix.ToLower().Replace("i", "").Replace("b", "");
-                    int l = Array.FindIndex(UnitHelper.SizeSuffixes, x => x.ToLower() == s);
-
-
-                    string unit = l == -1 ? "" : UnitHelper.ByteSuffixes[l];
-
-
-                    //bool isBin = false;
-
-                    string unit_name = "";
-
-
-                    int c = 1000;
-                    if (byte_suffix.ToLower().Contains("i"))
-                    {
-                        c = 1024;
-                        //isBin = true;
-                        unit_name = UnitHelper.BinSuffixNames[unit.ToLower()];
-                        Console.WriteLine($"{"interpretation".PadRight(padRight).Pastel(color1)}: {byte_interpret_value} {unit_name}" + (isBits ? "bits" : "bytes") + " (binary unit prefix, base 2)");
-                    }
-                    else
-                    {
-                        unit_name = UnitHelper.SISuffixNames[unit.ToLower()];
-                        Console.WriteLine($"{"interpretation".PadRight(padRight).Pastel(color1)}: {byte_interpret_value} {unit_name}" + (isBits ? "bits" : "bytes") + " (SI unit prefix, base 10)");
-                    }
-
-                    //Console.WriteLine($"Assuming {val} {unit_name}" + (isBits ? "bits" : "Bytes"));
-
-                    for (int i = 0; i < l; i++)
-                        byte_interpret_value *= c;
-
-
-                    value = byte_interpret_value;
-
-                    success = true;
-                }
-                catch { success = false; }
-            }
-
-
-            else if (data.All(Char.IsDigit) && data.StartsWith("0") && data.All(c => c >= '0' && c <= '7'))
-            {
-                Console.WriteLine($"{"interpretation".PadRight(padRight).Pastel(color1)}: octal number");
-                try
-                {
-                    value = Convert.ToInt64(data, 8);
-                    success = true;
-                }
-                catch
-                {
-                    success = false;
-                }
-            }
-            
-            else if ((data.ToLower().StartsWith("0i") && data.Substring(2).All(Char.IsDigit)) || data.All(Char.IsDigit) || (data.StartsWith("-") && data.Substring(1).All(Char.IsDigit)))
-            {
-                if(data.ToLower().StartsWith("0i"))
-                    data = data.Substring(2);
-
-                // decimal/octal
-                Console.WriteLine($"{"interpretation".PadRight(padRight).Pastel(color1)}: decimal number");
-                try
-                {
-                    success = decimal.TryParse(data, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value);
-                }
-                catch
-                {
-                    success = false;
-                }
-            }
+        static void Switch(string name)
+        {
+            if (name == "all")
+                Report.All = !Report.All;
             else
+                output = output == name ? "" : name;
+        }
+
+        static int Interactive()
+        {
+            bool terminal = !Console.IsInputRedirected;
+            if (terminal)
             {
-                byte[] bytes;
-                try
+                ShowVersion();
+                Console.WriteLine($"Numbers, text or formulas, {"help".Pastel(color1)} shows examples, {"quit".Pastel(color1)} ends.");
+                ReadLine.HistoryEnabled = true;
+            }
+            bool ok = true;
+            while (true)
+            {
+                string line = terminal ? ReadLine.Read("> ".Pastel(color1)) : Console.ReadLine();
+                if (line == null) // end of the input
+                    return ok ? 0 : 255;
+                line = line.Trim();
+                switch (line)
                 {
-                    bytes = ConvertHelper.HexStringToByteArray(data);
+                    case "": continue;
+                    case "quit": case "exit": return 0;
+                    case "help": case "?": ShowHelp(false); continue;
+                    case "clear": calculator.Clear(); continue;
+                    case "vars":
+                        foreach (string definition in calculator.Definitions)
+                            Console.WriteLine(definition);
+                        continue;
                 }
-                catch
+                if (options.Any(o => o[0] == line))
                 {
-                    ParseString(data);
+                    Switch(line);
+                    bool on = line == "all" ? Report.All : output == line;
+                    Console.WriteLine($"{line} {(on ? "on" : "off")}".Pastel(ColorTheme.DarkText));
+                    continue;
+                }
+                ok &= Evaluate(line, true);
+            }
+        }
+
+        /// <param name="interactive">Variables count before hex numbers.</param>
+        static bool Evaluate(string text, bool interactive)
+        {
+            try
+            {
+                if (text.Length == 0)
+                    throw new CalcException("the input is empty");
+                bool isVariable = interactive && calculator.Knows(text);
+                if (!isVariable && Input.Read(text) is { } number)
+                {
+                    calculator.Calculate(number.Value, number.InBits); // for %
+                    if (Short(number.Value))
+                        return true;
+                    Report.Line("interpretation", number.Meaning);
+                    Report.Number(number.Value, number.Kind, number.InBits, number.Digits);
+                    return true;
+                }
+                if (!isVariable && Input.ReadDate(text) is { } date)
+                {
+                    if (!Short(new Num(new BigInteger(Math.Floor((date.ToUniversalTime() - DateTime.UnixEpoch).TotalSeconds)))))
+                        Report.Date(date);
+                    return true;
+                }
+                if (Input.ReadAddress(text) is { } address)
+                {
+                    var value = new Num(address);
+                    if (Short(value))
+                        return true;
+                    Report.Line("interpretation", "IPv4 address");
+                    Report.Number(value, Kind.Address);
+                    return true;
+                }
+                if (Input.ReadBytes(text) is { } bytes)
+                {
+                    if (!Short(new Num(new BigInteger(bytes, true, true))))
+                        Report.Bytes(bytes);
                     return true;
                 }
 
-                Console.WriteLine($"{"interpretation".PadRight(padRight).Pastel(color1)}: {bytes.Length} hex bytes");
-                ConsoleHelper.HexDump(bytes);
+                Expr formula = null;
+                bool? inBits = null;
+                try { formula = Parser.Parse(text, out inBits); }
+                catch (CalcException) when (!LooksLikeFormula(text)) { }
+                if (formula == null || !isVariable && !LooksLikeFormula(text) && !IsFormula(formula, interactive))
+                {
+                    if (output.Length > 0)
+                        throw new CalcException($"\"{text}\" is no number and no formula");
+                    Report.Text(text);
+                    return true;
+                }
+
+                var result = calculator.Calculate(formula, inBits);
+                Show(result);
                 return true;
             }
-
-
-            if (!success || Math.Abs(value) > decimal.MaxValue / 8) // the size is also shown in bits
+            catch (CalcException ex)
+            {
+                ConsoleHelper.WriteError(ex.Message);
                 return false;
-
-            value /= 1.0000000000000000000000000000m; // removes zeros at the end: 1500.0 -> 1500
-
-            // hex, octal and binary show 64 bits, negative numbers as two's complement
-            bool isInteger = value % 1 == 0 && value >= long.MinValue && value <= ulong.MaxValue;
-            long int_value = !isInteger ? 0 : value < 0 ? (long)value : unchecked((long)(ulong)value);
-
-            var separators = new NumberFormatInfo { NumberGroupSeparator = ".", NumberDecimalSeparator = "," };
-            string decimalValue = value.ToString("#,0.############################", separators);
-
-            Console.WriteLine();
-
-            Console.WriteLine($"{"decimal".PadRight(padRight).Pastel(color1)}: {value} ({decimalValue})");
-
-            if (isInteger)
-            {
-                string hexValue = int_value.ToString("X").ToLower();
-                string hexString = StringHelper.PadLeftToBlocks(hexValue, 2, '0', " ");
-                string revEndian = BinaryPrimitives.ReverseEndianness(int_value).ToString("X").ToLower();
-                string revEndhexString = StringHelper.PadLeftToBlocks(revEndian, 2, '0', " ");
-
-                string binaryValue = StringHelper.PadLeftToBlocks(Convert.ToString(int_value, 2), 4, '0', " ");
-                string octalValue = Convert.ToString(int_value, 8);
-                Console.WriteLine($"{"hex".PadRight(padRight).Pastel(color1)}: {hexString} ({hexValue})");
-                Console.WriteLine($"{"hex rev. endian".PadRight(padRight).Pastel(color1)}: {revEndhexString} ({revEndian})");
-                Console.WriteLine($"{"octal".PadRight(padRight).Pastel(color1)}: {octalValue}");
-                Console.WriteLine($"{"binary".PadRight(padRight).Pastel(color1)}: {binaryValue}");
             }
+        }
 
+        // no letters except in numbers and functions with (: a mistake in it is an error and not a text
+        static bool LooksLikeFormula(string text) =>
+            text.Any(char.IsAsciiDigit) && !text.Any(char.IsLetter) && text.All(c => char.IsAsciiDigit(c) || char.IsWhiteSpace(c) || "+-*/^%()[]{}.,!<>=&|~".Contains(c));
 
-            if (value >= 1)
+        /// <summary>"hello-world" could be calculated, too, but is a text.</summary>
+        static bool IsFormula(Expr e, bool interactive)
+        {
+            bool found = false;
+            bool Check(Expr part)
             {
-                int bits = 0;
-                var maxBits = System.Numerics.BigInteger.One;
-                while (maxBits < new System.Numerics.BigInteger(Math.Ceiling(value)))
+                switch (part)
                 {
-                    maxBits *= 2;
-                    bits++;
+                    case Num: found = true; return true;
+                    case Sym s:
+                        if (s.Name is "pi" or "Pi" or "π" or "ans" or "true" or "false" || calculator.Knows(s.Name))
+                            found = true;
+                        else if (s.Name.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9').Length > 1 && !interactive)
+                            return false;
+                        return true;
+                    case Fn f:
+                        if (f.Name is "=" or ":=")
+                            return found = f.Args[0] is Sym or Fn;
+                        bool known = Functions.Resolve(f.Name) != null || Calculator.SpecialNames.Contains(f.Name.ToLowerInvariant()) || !char.IsLetter(f.Name[0]) || f.Name is "D" or "derive" or "neg" or "list";
+                        found |= known || interactive;
+                        return (known || interactive) && f.Args.All(Check);
+                    default: return true;
                 }
-                string rest = value % 1 == 0 ? $", +{maxBits - new System.Numerics.BigInteger(value)}" : "";
-                Console.WriteLine($"{"bits".PadRight(padRight).Pastel(color1)}: {bits} (2^{bits} = {maxBits}{rest})");
             }
+            return e is Sym single ? single.Name is "pi" or "Pi" or "π" or "ans" || calculator.Knows(single.Name) : Check(e) && found;
+        }
 
+        // ---- output ---------------------------------------------------------------------------------
 
-
-            if (isInteger && value <= 0xffffffff && value > 0)
+        /// <summary>For scripts: only the value. False if the normal output is wanted.</summary>
+        static bool Short(Expr value)
+        {
+            if (output.Length == 0)
+                return false;
+            foreach (var part in value is Fn { Name: "list" } list ? list.Args : new[] { value })
             {
-
-                Byte
-                    a = (byte)((int_value >> 24) & 0xFF),
-                    r = (byte)((int_value >> 16) & 0xFF),
-                    g = (byte)((int_value >> 8) & 0xFF),
-                    b = (byte)((int_value >> 0) & 0xFF);
-
-                if (data.Length == 7) // wenn kein alpha angegeben 255
-                    a = 0xff;
-
-                string hexRGB = int_value.ToString("X").ToLower().PadLeft((value > 0xffffff ? 8 : 6), '0');
-
-                Console.WriteLine($"{"color".PadRight(padRight).Pastel(color1)}: {hexRGB}; RGB {r}, {g}, {b} (Alpha {a}); {"██████".Pastel(Color.FromArgb(r, g, b))}");
-            }
-
-            if (isInteger && value > 0 && (value > DateTime.MinValue.Ticks && value < DateTime.MaxValue.Ticks))
-            {
-                Console.Write($"{"ticks".PadRight(padRight).Pastel(color1)}: ");
-
-                DateTime dt = new DateTime(int_value);
-                TimeSpan ts = new TimeSpan(int_value);
-
-
-                Console.WriteLine($"{dt.ToShortDateString()} {dt.ToLongTimeString()} ({ToReadableString(ts)})");
-
-
-                DateTime unixTime = UnixTimeStampToDateTime(int_value);
-                if (unixTime.Ticks != 0)
-                {
-                    Console.Write($"{"unix".PadRight(padRight).Pastel(color1)}: ");
-                    Console.WriteLine($"{unixTime.ToShortDateString()} {unixTime.ToLongTimeString()}");
-                }
-
-
-
-            }
-
-            // Size
-            if (value <= 0)
-                return true;
-
-            Console.WriteLine();
-
-            int maxSuffixSI = 1;
-            for (decimal rest = value; rest >= 1000; rest /= 1000)
-                maxSuffixSI++;
-
-            decimal bit_value = isBits ? value : value * 8;
-            decimal byte_value = isBits ? value / 8 : value;
-
-            for (int i = 0; i < maxSuffixSI; i++)
-            {
-
-                (string sizeIValue, string sizeISuffix) = UnitHelper.GetHumanReadableSize(byte_value, 1024, 2, false, i);
-                (string sizeValue, string sizeSuffix) = UnitHelper.GetHumanReadableSize(byte_value, 1000, 2, false, i);
-                (string bit_sizeIValue, string bit_sizeISuffix) = UnitHelper.GetHumanReadableSize(bit_value, 1024, 2, false, i);
-                (string bit_sizeValue, string bit_sizeSuffix) = UnitHelper.GetHumanReadableSize(bit_value, 1000, 2, false, i);
-                //Console.WriteLine($"size   : {sizeValue} {sizeSuffix}B, {sizeIValue} {sizeISuffix}iB");
-
-                //unit_name = UnitHelper.BinSuffixNames[unit.ToLower()];
-
-                if (i == 0)
-                {
-                    Console.WriteLine($"{"size".PadRight(padRight).Pastel(color1)}: {sizeValue} Bytes, {bit_sizeValue} bits");
-                }
+                if (output == "short")
+                    Console.WriteLine(part);
+                else if (output == "decimal")
+                    Console.WriteLine(part is Num n ? n.ToDecimal(n.Decimals() is >= 0 and <= 1000 and var d ? d : 20) : Calculator.Approximate(part).ToString());
+                else if (part is Num { IsInteger: true } i)
+                    Console.WriteLine(Report.Digits(i.N, output == "hex" ? 16 : output == "octal" ? 8 : 2));
                 else
-                {
-
-                    Console.WriteLine($"{"".PadRight(padRight)}  {sizeValue} {UnitHelper.SISuffixNames[sizeSuffix.ToLower()]}bytes, {sizeIValue} {UnitHelper.BinSuffixNames[sizeISuffix.ToLower()]}bytes, {bit_sizeValue} {UnitHelper.SISuffixNames[bit_sizeSuffix.ToLower()]}bits, {bit_sizeIValue} {UnitHelper.BinSuffixNames[bit_sizeSuffix.ToLower()]}bits");
-                }
-            }
-            return success;
-        }
-
-        public static bool HasByteSuffix(string val, out decimal out_val, out string suffix, out bool bits)
-        {
-            out_val = 0;
-            suffix = null;
-            bits = false;
-
-            //Regex regex = new Regex(@"(\d+(?:[\.,]\d+)?)((?:[kKMGTPEZY]i?)(b(?:its)?|B(?:yte))?)");
-            Regex regex = new Regex(@"^(-?\d+(?:[\.,]\d+)?)([kKMGTPEZY]i?)(([Bb])(?:it|yte)?s?)$");
-            Match match = regex.Match(val);
-            if (match.Success)
-            {
-                var one = match.Groups[1].Value;
-                var bits_bytes = match.Groups[3].Value;
-                if(bits_bytes.Contains("b") || bits_bytes.ToLower().Contains("bit"))
-                    bits = true;
-                if (!decimal.TryParse(one.Replace(',', '.'), NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out out_val))
-                    return false;
-
-                suffix = match.Groups[2].Value;
-                return true;
-            }
-            return false;
-        }
-
-        public static bool HasSISuffix(string val, out decimal out_val, out string suffix)
-        {
-            out_val = 0;
-            suffix = null;
-
-            Regex regex = new Regex(@"^(-?\d+(?:[\.,]\d+)?)([kKMGTPEZYRQ])$");
-            Match match = regex.Match(val);
-            if (match.Success)
-            {
-                var one = match.Groups[1].Value;
-
-                if (!decimal.TryParse(one.Replace(',', '.'), NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out out_val))
-                    return false;
-
-                suffix = match.Groups[2].Value;
-                return true;
-            }
-            return false;
-        }
-
-        public static DateTime UnixTimeStampToDateTime(long unixTimeStamp)
-        {
-            try
-            {
-                DateTime dateTime = new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc);
-                dateTime = dateTime.AddSeconds(unixTimeStamp).ToLocalTime();
-                return dateTime;
-            }
-            catch
-            {
-                return new DateTime(0);
-            }
-        }
-
-        public static string ToReadableString(TimeSpan span)
-        {
-            string formatted = string.Format("{0}{1}{2}{3}{4}",
-                span.Duration().Days > 0 ? string.Format("{0:0} day{1} ", span.Days, span.Days == 1 ? string.Empty : "s") : string.Empty,
-                span.Duration().Hours > 0 ? string.Format("{0:0} hour{1} ", span.Hours, span.Hours == 1 ? string.Empty : "s") : string.Empty,
-                span.Duration().Minutes > 0 ? string.Format("{0:0} minute{1} ", span.Minutes, span.Minutes == 1 ? string.Empty : "s") : string.Empty,
-                span.Duration().Seconds > 0 ? string.Format("{0:0} second{1} ", span.Seconds, span.Seconds == 1 ? string.Empty : "s") : string.Empty,
-                span.Duration().Milliseconds > 0 ? string.Format("{0:0} millisecond{1}", span.Milliseconds, span.Milliseconds == 1 ? string.Empty : "s") : string.Empty);
-
-            if (formatted.EndsWith(", ")) formatted = formatted.Substring(0, formatted.Length - 2);
-
-            if (string.IsNullOrEmpty(formatted)) formatted = "0 seconds";
-
-            return formatted;
-        }
-
-        private static bool IsHex(IEnumerable<char> chars)
-        {
-            bool isHex;
-            foreach (var c in chars)
-            {
-                isHex = ((c >= '0' && c <= '9') ||
-                         (c >= 'a' && c <= 'f') ||
-                         (c >= 'A' && c <= 'F'));
-
-                if (!isHex)
-                    return false;
+                    throw new CalcException($"{part} can not be written in {output}");
             }
             return true;
         }
 
-        public static string ToRoman(int number)
+        static void Show(Result result)
         {
-            if ((number < 0) || (number > 3999)) return "n/a";
-            if (number < 1) return string.Empty;
-            if (number >= 1000) return "M" + ToRoman(number - 1000);
-            if (number >= 900) return "CM" + ToRoman(number - 900);
-            if (number >= 500) return "D" + ToRoman(number - 500);
-            if (number >= 400) return "CD" + ToRoman(number - 400);
-            if (number >= 100) return "C" + ToRoman(number - 100);
-            if (number >= 90) return "XC" + ToRoman(number - 90);
-            if (number >= 50) return "L" + ToRoman(number - 50);
-            if (number >= 40) return "XL" + ToRoman(number - 40);
-            if (number >= 10) return "X" + ToRoman(number - 10);
-            if (number >= 9) return "IX" + ToRoman(number - 9);
-            if (number >= 5) return "V" + ToRoman(number - 5);
-            if (number >= 4) return "IV" + ToRoman(number - 4);
-            if (number >= 1) return "I" + ToRoman(number - 1);
-            return "n/a";
+            if (result.IsDefinition)
+            {
+                if (output.Length == 0)
+                    Console.WriteLine(result.Note.Pastel(ColorTheme.DarkText));
+                return;
+            }
+            if (result.Text != null && (output is "" or "short" or "decimal"))
+            {
+                if (output.Length == 0)
+                    Console.Write("≈ ".Pastel(color1));
+                Console.WriteLine(result.Text);
+                return;
+            }
+            if (Short(result.Value))
+                return;
+
+            string text = result.Value.ToString();
+            Console.WriteLine("= ".Pastel(color1) + (text == "{}" ? "" : text) + (result.Note != null ? $" ({result.Note})".Pastel(ColorTheme.DarkText) : ""));
+            if (result.Value is Num number)
+                Report.Number(number, Kind.Calculated, result.InBits);
+            else if (result.Value is not Real)
+            {
+                string approximate = Calculator.Approximate(result.Value).ToString();
+                if (approximate != text && HasNumbers(result.Value))
+                    Console.WriteLine("≈ ".Pastel(color1) + approximate);
+            }
         }
 
-        public static void ParseString(string data)
+        // decimals only help for roots, fractions and constants without a variable
+        static bool HasNumbers(Expr e) => e switch
         {
+            Fn { Name: "list" } list => list.Args.Any(HasNumbers),
+            Fn { Name: "->" } rule => HasNumbers(rule.Args[1]),
+            Num n => !n.IsInteger,
+            _ => Numeric.TryEval(e, out _),
+        };
 
-            Console.WriteLine($"{"interpretation".Pastel(color1)}: string");
-            Console.WriteLine($"{"chars".Pastel(color1)}: {data.Length}");
-            Console.WriteLine($"{"words".Pastel(color1)}: {StringHelper.CountWords(data)}");
-            Console.WriteLine($"{"rot13".Pastel(color1)}: {Rot13(data)}");
-            Console.WriteLine();
+        // ---- help -------------------------------------------------------------------------------------
 
-            try
+        static void ShowHelp(bool commandLine)
+        {
+            if (commandLine)
             {
-
-                byte[] bse64Data = FormatAndDecodeMalformedBase64(data, out string fixed_input);
-                if (bse64Data.Length > 0)
-                {
-                    Console.WriteLine($"{"interpretation".Pastel(color1)}: base64 encoded data");
-                    if (fixed_input != null)
-                    {
-                        Console.WriteLine($"{"info".Pastel(color1)}: base64 had bad padding, fixed to: ");
-                        Console.WriteLine($"{fixed_input.Pastel(ColorTheme.OffsetColor)}");
-                    }
-                    Console.WriteLine($"{"content length".Pastel(color1)}: {bse64Data.Length}");
-                    Console.WriteLine($"{"content".Pastel(color1)}: ");
-                    ConsoleHelper.HexDump(bse64Data);
-
-                }
-
+                ShowVersion();
+                Console.WriteLine($"Usage: bits [{"Options".Pastel(color2)}] [number | text | formula]");
+                Console.WriteLine("Without an input it asks for it. Put formulas in quotes, the shell uses characters like * and < itself.");
             }
-            catch
+            void Title(string text) => Console.WriteLine($"\n{text.Pastel(color2)}:");
+            void Row(string left, string right) => Console.WriteLine($"  {left.PadRight(39).Pastel(color1)} {right}");
+
+            Title(commandLine ? "Options" : "Commands");
+            foreach (var o in options)
+                Row(commandLine ? $"-{o[1]}, --{o[0]}" : o[0], commandLine || o[0] == "help" ? o[2] : o[2] + ", on or off");
+            if (!commandLine)
             {
-                
+                Row("vars, clear", "show or forget all variables and functions");
+                Row("quit", "end");
             }
 
-
-
+            Title("Numbers");
+            Row("255 0xff #ff8800 ff 0b1010 0o755 0755", "decimal, hex, color, binary, octal");
+            Row("10k 1,5MB 4GiB 100Mbit", "with a prefix, sizes in bytes and bits");
+            Row("192.168.0.1  2026-12-27 18:30", "address, date");
+            Row("de ad be ef", "bytes in hex");
+            Title("Calculate");
+            Row("+ - * / ^ ! mod(a, b) or a % b", "exact, also with fractions: 1/3 + 1/6");
+            Row("& | xor ~ << >>", "with bits");
+            Row("x = 5   f(x) = x^2 + 1   %", "variable, own function, the last result");
+            Row("pi e i   sqrt(8)   sin(pi/3)", "constants, roots, functions");
+            foreach (var group in Functions.Known)
+                Console.WriteLine($"    {group[0].Pastel(ColorTheme.DarkText)}");
+            Title("Formulas");
+            Row("solve(x^2 - x == 1, x)", "equation, x can be left out if it is the only one");
+            Row("solve({x + y == 3, x - y == 1}, {x, y})", "several linear equations");
+            Row("diff(x^3, x)   integrate(x^2, {x, 0, 1})", "derivative and integral");
+            Row("expand((x+1)^3)   factor(x^2-1)", "multiply out, find factors");
+            Row("simplify((x^2-1)/(x-1))   together", "the shortest form, a single fraction");
+            Row("sum(i^2, {i, 1, 10})   product   table", "for each i");
+            Row("taylor(sin(x), x, 0, 5)", "series");
+            Row("N(pi)   N(pi, 50)", "as a decimal number, with 50 digits");
+            Row("x^2 /. x -> 3   if(x > 0, 1, -1)", "insert, decide");
+            Console.WriteLine("\nThe notation of Mathematica also works: Solve[x^2 == 2, x], Sin[Pi/3], f[x_] := x^2");
         }
 
-        public static byte[] FormatAndDecodeMalformedBase64(string input, out string fixed_input)
-        {
-            char pad = '=';
-            int padLength = 0;
-            fixed_input = null;
-
-            if (input.Length % 4 != 0) // try fix padding
-            {
-                padLength = input.Length + 4 - (input.Length % 4);
-                input = input.PadRight(padLength, pad);
-                fixed_input = input;
-            }
-
-            try
-            {
-
-                byte[] bse64Data = Convert.FromBase64String(input);
-
-                return bse64Data;
-            }
-            catch
-            {
-                return new byte[0];
-            }
-
-        }
-
-        // https://stackoverflow.com/a/18739120
-        public static string Rot13(string input) => Regex.Replace(input, "[a-zA-Z]", new MatchEvaluator(c => ((char)(c.Value[0] + (Char.ToLower(c.Value[0]) >= 'n' ? -13 : 13))).ToString()));
-
-        static void ShowHelp(bool more = true)
-        {
-            ShowVersion();
-            Console.WriteLine($"Usage: {AppDomain.CurrentDomain.FriendlyName.Pastel(color1)} [{"Options".Pastel(color2)}] {{\"file\"}}\n");
-            if (more)
-                Console.WriteLine($"For more options, use {"--help".Pastel(color1)}");
-        }
-        static void ShowLongHelp()
-        {
-            ShowHelp(false);
-            Console.WriteLine($"\n{"Options".Pastel(color2)}:");
-            foreach (CmdOption c in cmd.OrderBy(x => x.Name))
-            {
-                string l = $"  --{c.Name}".Pastel(color1) + (!string.IsNullOrEmpty(c.ShortName) ? $", {("-" + c.ShortName).Pastel(color1)}" : "") + (c.Parameters.Count > 0 && c.CmdType != CmdCommandTypes.FLAG ? " <" + string.Join(", ", c.Parameters.Select(x => x.Type.ToString().ToLower().Pastel(color2)).ToArray()) + ">" : "") + ": " + c.Description;
-                Console.WriteLine(l);
-            }
-            //WriteError("Usage: subnet [ip/cidr|ip/mask|ip number_of_hosts]");
-            Environment.Exit(0);
-        }
         static void ShowVersion()
         {
-            string version_string = ("v" + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString() + " ").PadLeft(0).Pastel(color2);
-            Console.WriteLine(@"▄▄▄▄   ▀ ▄▄▄▄▄▄ ▄▄   ".Pastel("bright-green"));
-            Console.WriteLine(@"▐█ ▀█  ██  ██  ▐█ ▀  ".Pastel("bright-green"));
-            Console.WriteLine(@"▐█▀▀█▄ ▐█  ▐█  ▄▀▀▀█▄".Pastel("green"));
-            Console.WriteLine(@"██▄ ▐█ ▐█▌ ▐█▌ ▐█▄ ▐█".Pastel("green"));
-            Console.WriteLine(@"·▀▀▀▀  ▀▀▀ ▀▀▀  ▀▀▀▀ ".Pastel("green")+(version_string + @"").Pastel("green"));
-
+            string version = "v" + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version + " ";
+            Console.WriteLine(@"▄▄▄▄   ▀ ▄▄▄▄▄▄ ▄▄   ".Pastel(color1));
+            Console.WriteLine(@"▐█ ▀█  ██  ██  ▐█ ▀  ".Pastel(color1));
+            Console.WriteLine(@"▐█▀▀█▄ ▐█  ▐█  ▄▀▀▀█▄".Pastel(color2));
+            Console.WriteLine(@"██▄ ▐█ ▐█▌ ▐█▌ ▐█▄ ▐█".Pastel(color2));
+            Console.WriteLine((@"·▀▀▀▀  ▀▀▀ ▀▀▀  ▀▀▀▀ " + version).Pastel(color2));
             Console.WriteLine($"{"bits".Pastel(color1)} is part of " + ConsoleHelper.GetVersionString(color2, color2));
         }
-
-        static void Exit(int exitCode)
-        {
-
-            /*
-             * #if Linux
-                Console.WriteLine("Built on Linux!"); 
-                #elif Windows
-                Console.WriteLine("Built in Windows!"); 
-                #endif
-            windows.core.ConsoleWindow.PauseIfStartedFromExplorer();
-            */
-            Environment.Exit(exitCode);
-        }
-
-        public static void Die(string msg, int errorcode)
-        {
-            //ShowVersion();
-            ConsoleHelper.WriteError(msg);
-            Environment.Exit(errorcode);
-        }
-
     }
 }

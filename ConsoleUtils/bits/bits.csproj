@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <Description>Convert numbers between hex, decimal and binary, with sizes and dates</Description>
+    <Description>Show everything a number or text can mean and calculate formulas</Description>
     <OutputType>Exe</OutputType>
     <StartupObject>bits.bits</StartupObject>
     <BaseOutputPath>..\..\bin</BaseOutputPath>

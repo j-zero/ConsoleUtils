@@ -116,4 +116,24 @@ public class BitsTests : ToolRunner
 
     [Fact]
     public void AnUnknownOptionIsAnError() => Assert.Equal(1, Run("bits", "--foo").ExitCode);
+
+    [Theory]
+    [InlineData("sq", "sqrt(")]
+    [InlineData("1 + 2sq", "2sqrt(")]
+    [InlineData("Sol", "Solve(")]
+    [InlineData("si", "sign( simplify( sin( sinh(")]
+    [InlineData("he", "help hex")]
+    [InlineData("1 + he", "")]
+    [InlineData("1 + rad", "radius")]
+    [InlineData("ar", "area(")]
+    [InlineData("12", "")]
+    public void CompletesNames(string text, string expected)
+    {
+        // bits is only started by the tests, not referenced
+        var type = System.Reflection.Assembly.LoadFrom(Path.Combine(AppContext.BaseDirectory, "bits.dll")).GetType("bits.Completion")!;
+        Func<IEnumerable<string>> defined = () => new[] { "radius", "area(", "ans" };
+        var completion = (IAutoCompleteHandler)Activator.CreateInstance(type, new[] { "help", "hex" }, defined)!;
+        int start = text.LastIndexOfAny(completion.Separators) + 1;
+        Assert.Equal(expected, string.Join(" ", completion.GetSuggestions(text, start)));
+    }
 }

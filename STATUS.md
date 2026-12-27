@@ -11,10 +11,10 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 |---|:---:|---|
 | `wiki` | 🔴 | stub, prints "Hello, Wiki!" |
 | `ed` | 🔴 | parked: works as a pager, meant to become a simple console text editor |
-| `hash` | 🟡 | `--crc16` not implemented, `-f` ignored when stdin is redirected |
+| `hash` | 🟡 | `--crc16` and `--crc64` not implemented, `-f` ignored when stdin is redirected |
 | `sudo` | 🟡 | elevated start works, no-argument mode drops the parent's arguments |
 | `tulpn` | 🟡 | TCP listeners only |
-| `unpack` | 🟡 | list/extract works, no progress, wrong help text, no password option |
+| `unpack` | 🟡 | list/extract works, no progress, no password option |
 | `download` | 🟡 | works (with progress), no stdout mode, no resume |
 | `img` | 🟡 | works for images, no usage text, no size options |
 | `bits` | 🟡 | works, SI prefixes missing |
@@ -47,10 +47,9 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 ## 🟡 Usable, but with gaps
 
 ### `hash`
-* `--crc16` is listed in the help (`// TODO`) but has no implementation – it silently falls back to SHA1.
-* The help says SHA256 is the default, the code uses SHA1.
+* `--crc16` and `--crc64`, `--crc64iso`, `--crc64ecma` have no implementation and end with an error (they used to print a SHA1 hash).
 * If stdin is redirected, stdin is hashed and the `-f file` argument is ignored.
-* **To do:** implement CRC16 or remove the option, make the default match the help, give `--file` priority over stdin, add `--all`/several algorithms at once, `-c` check mode would be natural.
+* **To do:** implement CRC16 and CRC64 or remove the options, give `--file` priority over stdin, add `--all`/several algorithms at once, `-c` check mode would be natural.
 
 ### `sudo`
 * Starts a program with the `runas` verb – works.
@@ -65,8 +64,8 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 
 ### `unpack`
 * Lists and extracts archives through `7z.dll`.
-* **Rough edges:** the `extract` verb has the help text of `list` ("List entry in archive."); progress percentage is a `todo`; `GetExtension` cuts at the *first* dot (`a.tar.gz` → `.tar.gz`, colors wrong for `my.file.txt`); unknown or missing archives now give a one-line error; no password option (encrypted archives fail), no "extract single file", no `create`.
-* **To do:** fix help/extension, progress bar, `--password`, `--include` pattern.
+* **Rough edges:** progress percentage is a `todo`; `GetExtension` cuts at the *first* dot (`a.tar.gz` → `.tar.gz`, colors wrong for `my.file.txt`); unknown or missing archives now give a one-line error; no password option (encrypted archives fail), no "extract single file", no `create`.
+* **To do:** fix the extension, progress bar, `--password`, `--include` pattern.
 
 ### `download`
 * HTTP download with proxy/timeout/header options.
@@ -94,6 +93,7 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 
 ### `log` (lognote)
 * Interactive note taking with themes, history, auto-completion and clipboard/image import.
+* **Problem:** notes are saved in lower case (`ParseLine` keeps only `line.ToLower()`).
 * **Missing:** four `todo error handling` markers (file writes); startup argument handling is commented out (`ParseLine(f)`), so it cannot be used as `log "my note"`; few commands (`:open`, `:image`, `:clear`, `:list`, `:quit`); no search, no export.
 * **To do:** one-shot mode with arguments, error handling, `:search`/`:export`.
 
@@ -119,7 +119,7 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 
 ### `kb`
 * Complete console clipboard tool (copy, paste, files, text, html, rtf, image, save/load, …).
-* **Open:** one `TODO, copy plaintext from html`. Contains its own `FileAndDirectoryFilter`, `CopyDialog`, … copies instead of the shared libraries.
+* **Open:** one `TODO, copy plaintext from html`, convert by default. Contains its own `FileAndDirectoryFilter`, `CopyDialog`, … copies instead of the shared libraries.
 
 ---
 

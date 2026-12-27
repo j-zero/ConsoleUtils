@@ -1,0 +1,362 @@
+# The tools
+
+What each tool does and how it is called. `<…>` has to be replaced, `[…]` is optional.
+Most tools show all options with `--help`. How finished they are is in [STATUS.md](STATUS.md).
+
+**Platform:** *any* also builds and runs on Linux and macOS, *Windows* needs Windows.
+
+**Files:** [chaos](#chaos) · [ed](#ed) · [file](#file) · [gremlins](#gremlins) · [hash](#hash) · [hexe](#hexe) · [img](#img) · [list](#list) · [mk](#mk) · [open](#open) · [path](#path) · [rip](#rip) · [rmline](#rmline) · [seek](#seek) · [unpack](#unpack)
+**Clipboard and notes:** [kb2](#kb2) · [kb](#kb) · [log](#log)
+**Network:** [certy](#certy) · [download](#download) · [google](#google) · [subnet](#subnet) · [tulpn](#tulpn)
+**System:** [coffee](#coffee) · [events](#events) · [free](#free) · [hekate](#hekate) · [sudo](#sudo)
+**Numbers and dates:** [bits](#bits) · [d](#d)
+**Others:** [consoleutils.update](#consoleutilsupdate) · [wiki](#wiki)
+
+## bits
+
+Shows a number as decimal, hex, octal and binary, and what it means as a color, a date or a size. *Platform: any*
+
+    bits 255
+    bits 0xff            # also ff or #ff
+    bits 0b1010
+    bits 10k             # 10000 bytes in kilobytes, kibibytes, ...
+
+Without an argument it asks for numbers.
+
+## certy
+
+Shows the TLS certificate of a host: names, issuer, key, validity. *Platform: any*
+
+    certy example.org
+    certy example.org -p 8443 --chain
+    certy example.org --pem > cert.pem
+
+| Option | Meaning |
+|---|---|
+| `-h`, `--host <name>` | host, can be given without the option |
+| `-p`, `--port <n>` | port, 443 if missing |
+| `-P`, `--protocol <name>` | `tcp`/`ssl` (default), `http` or `smtp` |
+| `-c`, `--chain` | the whole chain |
+| `-e`, `--extended` | all extensions |
+| `--pem` | only the certificate in PEM format |
+| `--no-proxy` | ignore the proxy of the system |
+
+## chaos
+
+Sorts, shuffles and de-duplicates the lines of a file or of stdin. *Platform: any*
+
+    chaos --sort --uniq names.txt
+    type names.txt | chaos --shuffle
+
+| Option | Meaning |
+|---|---|
+| `-s`, `--sort` / `-S`, `--sort-ignore-case` | sort |
+| `-d`, `--desc` | descending |
+| `-u`, `--uniq` / `-U`, `--uniq-ignore-case` | each line only once |
+| `--shuffle` | random order |
+| `-l`, `--to-lower` / `-L`, `--to-upper` | change the case of the output |
+| `-c`, `--count` | number of lines |
+| `-e`, `--encoding <name>` | ascii, utf8, utf16, utf16be, utf32, utf7 |
+
+## coffee
+
+Keeps the display on until Enter is pressed, or the computer from sleeping while a command runs. *Platform: Windows*
+
+    coffee
+    coffee --topmost --start ping -t 192.168.0.1
+
+| Option | Meaning |
+|---|---|
+| `-s`, `--start <command> [arguments]` | stay awake while the command runs |
+| `--awake` | prevent idling (default) |
+| `--no-sleep` | prevent only sleeping |
+| `--topmost`, `--no-topmost` | keep the window in front or not |
+| `--use-shell-execute` | start the command through the shell |
+
+## consoleutils.update
+
+Installs the newest release from GitHub, after comparing its SHA-256 checksum. *Platform: Windows*
+
+    consoleutils.update               # check and ask
+    consoleutils.update check         # exit code 10 = update available
+    consoleutils.update upgrade -y    # install without asking
+
+| Option | Meaning |
+|---|---|
+| `-y`, `--yes` | do not ask |
+| `-f`, `--force` | install even if the version is the same |
+| `-q`, `--quiet` | only errors |
+| `--repo <owner/name>` | another repository |
+
+## d
+
+Shows date, time, UTC, Unix time, day and week of the year, Swatch beats and the calendar of the month. It has no options. *Platform: any*
+
+    d
+
+## download
+
+Downloads a file. *Platform: Windows*
+
+    download https://example.org/file.zip
+    download https://example.org/file.zip -O other.zip
+
+| Option | Meaning |
+|---|---|
+| `-O`, `--outfile <file>` | name of the file |
+| `--headers` | show the HTTP headers |
+| `-t`, `--timeout <n>` | timeout in milliseconds, none if missing |
+| `-p`, `--proxy <url>` / `-P`, `--no-proxy` | another proxy or none |
+
+## ed
+
+Shows a text file page by page: arrow keys, PgUp/PgDn, Space, `q` to quit. It is meant to become an editor, but cannot change files yet. *Platform: Windows*
+
+    ed <file>
+
+## events
+
+Shows the events of the Windows Event Log as they arrive, and writes them into a log file. *Platform: Windows*
+
+    events -c System Application -l 3
+    events -q "*[System[(EventID='15')]]" -L
+
+| Option | Meaning |
+|---|---|
+| `-c`, `--channel <name> [...]` | channels, all if missing |
+| `-l`, `--level <0-5>` | 1 critical, 2 error, 3 warning, 4 info, 5 verbose (default) |
+| `-q`, `--query <xpath>` | own query |
+| `-f`, `--file <file>` | log file, a temporary file if missing |
+| `-a`, `--append` / `-o`, `--overwrite` | append, or overwrite without asking |
+| `-x`, `--xml` | save XML |
+| `-L`, `--disable-logging` | no log file |
+
+Keys: `0` to `5` change the level, `P` pauses, `F` switches the log file on and off, Space prints a line.
+
+## file
+
+Names the type of a file: description, MIME type, encoding and usual extension. *Platform: Windows*
+
+    file <file>
+
+## free
+
+Shows the load of the CPU and the free space of memory and drives. It has no options. *Platform: Windows*
+
+    free
+
+## google
+
+Opens a Google search in the browser. The words can also come from stdin. *Platform: any*
+
+    google some words
+
+Special characters such as `&` and `#` do not work yet.
+
+## gremlins
+
+Finds strange and invisible characters in text files, such as zero-width characters or spaces at the end of a line. *Platform: any*
+
+    gremlins file.txt
+    gremlins --all --hex file.txt
+    gremlins --remove-cr --trim-end -o clean.txt file.txt
+
+| Option | Meaning |
+|---|---|
+| `-a`, `--all` / `-v`, `--invert` | all lines, or only those without findings |
+| `-x`, `--hex` / `--dec` | show the characters as numbers |
+| `-I`, `-E`, `-S` | ignore valid ASCII, empty lines, spaces at the end of a line |
+| `-W`, `--crlf` / `-L`, `--lf` | expected line end |
+| `-r`, `--regex <pattern> [...]` / `-R`, `--regex-only` | also, or only, look for own patterns |
+| `-h`, `--head` / `-t`, `--tail`, with `-n <lines>` | only the beginning or the end |
+| `-e`, `--encoding <name>` | ascii, utf8, utf16, utf16be, utf32, utf7 |
+| `-o`, `--output <file>` / `-A`, `--output-append` | write into a file |
+| `-C`, `--remove-cr`, `--trim`, `--trim-start`, `--trim-end` | clean up the output |
+| `-p`, `--plain` | no marks, numbers and colors |
+
+## hash
+
+Checksum of a file or of stdin. *Platform: Windows*
+
+    hash --sha256 setup.exe
+    type file.txt | hash --md5
+
+`--md5`, `--sha1` (default), `--sha256`, `--sha384`, `--sha512`, `--crc32`, `--elf32`. If stdin is redirected, the file name is ignored.
+
+## hekate
+
+Lists, reads, writes and deletes entries of the Windows Credential Manager of the current user. *Platform: Windows*
+
+    hekate list
+    hekate read <name> -s
+    hekate write <name> -u <user> -p <password>
+    hekate delete <name>
+
+| Option | Meaning |
+|---|---|
+| `-n`, `--name <name>` | name of the entry, can be given without the option |
+| `-u`, `--user <name>` | user |
+| `-p`, `--password <text>` / `-h`, `--password-hex <hex>` | password |
+| `-f`, `--file <file>` | file for input or for `dump` |
+| `-s`, `--string` | show as text |
+
+Passwords given as an argument end up in the history of the shell. `dump` shows the passwords of all entries.
+
+## hexe
+
+Hex viewer. *Platform: any*
+
+    hexe file.bin
+
+hexe is developed further in [its own repository](https://github.com/j-zero/hexe): with an editor, a shell, a comparison and more. The version here is an older one that only shows files, see `hexe --help`.
+
+## img
+
+Shows an image in the console, scaled to its size. *Platform: Windows*
+
+    img <file>
+
+## kb
+
+The predecessor of [kb2](#kb2), kept for old scripts. `kb help` lists the commands. *Platform: Windows*
+
+## kb2
+
+The clipboard for the console. *Platform: Windows*
+
+    git diff | kb2                # copy the output of a command
+    kb2 get | sort                # use the text of the clipboard
+    kb2 copy *.txt                # copy files, then paste them in the Explorer or with: kb2 paste
+    kb2 save picture.png          # save an image from the clipboard
+
+| Command | Meaning |
+|---|---|
+| `show`, `info` | what is on the clipboard, all of its formats |
+| `string <text>` | copy text |
+| `text`, `html`, `rtf`, `csv`, `image` | copy from a file or stdin, or write the clipboard |
+| `get` | write the clipboard to stdout |
+| `copy`, `cut`, `paste`, `move` | files and directories, works together with the Explorer |
+| `path` | copy the full path of files |
+| `load`, `save` | from or into a file, the type depends on the extension |
+| `raw`, `dump` | the data of one or all formats |
+| `clear` | empty the clipboard |
+
+`-f` overwrites files, `-q` shows no messages. `kb2 help` lists everything.
+
+## list
+
+Lists files like `ls`, in color. *Platform: Windows*
+
+    list -l
+    list -la --sort size C:\Windows
+
+| Option | Meaning |
+|---|---|
+| `-l`, `--long` | table with size, date, owner, ... |
+| `-a`, `--all` | hidden files, too |
+| `-F`, `--full` | everything there is |
+| `-1`, `--oneline` | one entry per line |
+| `-s`, `--sort <field>` | name, size, extension, modified, accessed, created, type |
+| `-r`, `--reverse` | the other way round |
+| `-d`, `--group-directories-first` / `-D`, `--only-dirs` | directories first, or only them |
+| `-i`, `--info`, `--encoding` | file type, encoding |
+| `-R`, `--streams` | alternate data streams |
+| `-B`, `--bytes`, `-h`, `--header` | exact sizes, header line |
+
+## log
+
+Takes notes, sorted by topics. They are saved in `Documents\LogNote`. *Platform: Windows*
+
+    log
+
+| Input | Meaning |
+|---|---|
+| any text | save it as a note in the current topic |
+| `#topic` / `#topic text` | change the topic / save one note there |
+| `:list`, `:cat [topic]` | list the topics, show the notes |
+| `:image` | save the image on the clipboard |
+| `:open` | open the folder |
+| `?`, `:quit` | help, quit |
+
+Notes are saved in lower case at the moment.
+
+## mk
+
+Creates a file with its directories, or sets the time of an existing file to now. A path that ends with `\` creates a directory. *Platform: any*
+
+    mk new\directory\file.txt
+    mk new\directory\
+
+It takes one path, without quotes, even if it contains spaces.
+
+## open
+
+Opens a file, a directory or a URL with the default application, without an argument the current directory. *Platform: Windows*
+
+    open report.pdf
+    open -w report.pdf        # choose the application
+
+## path
+
+Prints the full path of a file, or of the current directory, and copies it to the clipboard. *Platform: Windows*
+
+    path [file]
+
+## rip
+
+Moves files and directories to the recycle bin instead of deleting them. *Platform: Windows*
+
+    rip old.txt *.tmp
+
+`-q` shows no messages. The exit code is 1 if something could not be moved.
+
+## rmline
+
+Deletes lines from a file, for example the one that `ssh` complains about. Encoding and line ends are kept. *Platform: any*
+
+    rmline ~/.ssh/known_hosts:125
+    rmline notes.txt:3 notes.txt:7
+
+## seek
+
+Finds files with the index of Windows Search, `*` is a wildcard. *Platform: Windows*
+
+    seek -r *.docx
+    seek *report* -d C:\Users
+
+`-r` includes subdirectories, `-d <directory>` sets where to look (default: the current directory). Only indexed places are found.
+
+## subnet
+
+Calculates networks: mask, hosts, broadcast, the networks before and after. *Platform: any*
+
+    subnet 192.168.0.1/24
+    subnet 192.168.0.1 255.255.255.0
+    subnet 192.168.0.1 500        # room for 500 hosts
+    subnet 500
+    subnet /24
+
+## sudo
+
+Starts a program as administrator, after the question of Windows (UAC). *Platform: Windows*
+
+    sudo notepad C:\Windows\System32\drivers\etc\hosts
+
+## tulpn
+
+Lists the TCP ports that are listened on, with the command lines of the processes. It has no options. *Platform: Windows*
+
+    tulpn
+
+## unpack
+
+Lists and extracts archives: 7z, zip, rar, tar, gz, iso, cab and more. *Platform: Windows*
+
+    unpack list archive.7z
+    unpack extract archive.7z -o target
+
+`-o`, `--outdir <directory>` is the current directory if missing, `-O`, `--overwrite` replaces existing files, `-v` shows more. Encrypted archives are not supported.
+
+## wiki
+
+A stub, it does nothing useful yet. *Platform: any*

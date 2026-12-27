@@ -2,8 +2,14 @@
 
 Collection of small console utilities for Windows (.NET 10). Some may not work, or not work for you.
 
+* [TOOLS.md](TOOLS.md) – what each tool does, with options and examples
 * [INVENTORY.md](INVENTORY.md) – all projects, libraries, dependencies and technical debt
 * [STATUS.md](STATUS.md) – how finished each tool is and what is left to do
+
+## Install
+
+Download `ConsoleUtils.zip` from the [latest release](https://github.com/j-zero/ConsoleUtils/releases/latest), unpack it and add the folder to your `PATH`.
+Releases after v0.14.0 need the [.NET 10 runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (Desktop Runtime).
 
 ## Build
 
@@ -44,35 +50,40 @@ A release is made from `main` with a tag. The GitHub workflow builds, tests and 
 
 | Tool | Description |
 |---|---|
-| `bits` | convert numbers / show bits |
-| `certy` | show the TLS certificate (and chain) of a host |
-| `chaos` | shuffle, sort and de-duplicate lines of text |
-| `coffee` | keep the system awake, optionally while running a command |
-| `consoleutils.update` | update ConsoleUtils from the latest GitHub release |
-| `d` | date, time, week number, Unix time and a calendar |
-| `download` | download a URL, optionally show headers |
-| `ed` | line viewer, planned as a simple console editor (parked) |
-| `events` | read and export the Windows Event Log |
-| `file` | identify file types (magic, MIME type, encoding) |
-| `free` | CPU, RAM and drive usage |
-| `google` | google from the command line |
-| `gremlins` | show strange characters in text files |
-| `hash` | checksums and hashes (CRC, MD5, SHA, …) |
-| `hekate` | Windows Credential Manager utility |
-| `hexe` | simple hex viewer |
-| `img` | show an image in the console |
-| `kb` | console clipboard utility (old, superseded by `kb2`) |
-| `kb2` | clipboard for the console: text, html, rtf, csv, images, files, raw formats |
-| `list` | `ls`-like file listing |
-| `log` | note taking / log book |
-| `mk` | create files (`touch`) |
-| `open` | open a file/folder/URL with the default application |
-| `path` | print the full path and copy it to the clipboard |
-| `rip` | put files in the recycle bin instead of deleting them |
-| `rmline` | delete a line from a file: `rmline file.ext:LINE` |
-| `seek` | search files with Windows Search |
-| `subnet` | simple subnet calculator |
-| `sudo` | run a command elevated |
-| `tulpn` | list listening TCP ports and their processes |
-| `unpack` | list and extract archives |
-| `wiki` | stub |
+| [`bits`](TOOLS.md#bits) | convert numbers / show bits |
+| [`certy`](TOOLS.md#certy) | show the TLS certificate (and chain) of a host |
+| [`chaos`](TOOLS.md#chaos) | shuffle, sort and de-duplicate lines of text |
+| [`coffee`](TOOLS.md#coffee) | keep the system awake, optionally while running a command |
+| [`consoleutils.update`](TOOLS.md#consoleutilsupdate) | update ConsoleUtils from the latest GitHub release |
+| [`d`](TOOLS.md#d) | date, time, week number, Unix time and a calendar |
+| [`download`](TOOLS.md#download) | download a URL, optionally show headers |
+| [`ed`](TOOLS.md#ed) | line viewer, planned as a simple console editor (parked) |
+| [`events`](TOOLS.md#events) | read and export the Windows Event Log |
+| [`file`](TOOLS.md#file) | identify file types (magic, MIME type, encoding) |
+| [`free`](TOOLS.md#free) | CPU, RAM and drive usage |
+| [`google`](TOOLS.md#google) | google from the command line |
+| [`gremlins`](TOOLS.md#gremlins) | show strange characters in text files |
+| [`hash`](TOOLS.md#hash) | checksums and hashes (CRC, MD5, SHA, …) |
+| [`hekate`](TOOLS.md#hekate) | Windows Credential Manager utility |
+| [`hexe`](TOOLS.md#hexe) | hex viewer, developed further in [its own repository](https://github.com/j-zero/hexe) |
+| [`img`](TOOLS.md#img) | show an image in the console |
+| [`kb`](TOOLS.md#kb) | console clipboard utility (old, superseded by `kb2`) |
+| [`kb2`](TOOLS.md#kb2) | clipboard for the console: text, html, rtf, csv, images, files, raw formats |
+| [`list`](TOOLS.md#list) | `ls`-like file listing |
+| [`log`](TOOLS.md#log) | note taking / log book |
+| [`mk`](TOOLS.md#mk) | create files (`touch`) |
+| [`open`](TOOLS.md#open) | open a file/folder/URL with the default application |
+| [`path`](TOOLS.md#path) | print the full path and copy it to the clipboard |
+| [`rip`](TOOLS.md#rip) | put files in the recycle bin instead of deleting them |
+| [`rmline`](TOOLS.md#rmline) | delete a line from a file: `rmline file.ext:LINE` |
+| [`seek`](TOOLS.md#seek) | search files with Windows Search |
+| [`subnet`](TOOLS.md#subnet) | simple subnet calculator |
+| [`sudo`](TOOLS.md#sudo) | run a command elevated |
+| [`tulpn`](TOOLS.md#tulpn) | list listening TCP ports and their processes |
+| [`unpack`](TOOLS.md#unpack) | list and extract archives |
+| [`wiki`](TOOLS.md#wiki) | stub, no function yet |
+
+## License
+
+[MIT](LICENSE). Some parts are by others and have their own licenses, among them `7z.dll` (GNU LGPL).
+They are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

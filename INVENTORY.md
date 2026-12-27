@@ -2,16 +2,17 @@
 
 Stand: 2026-11-27 · Target: **.NET 10** (`net10.0` / `net10.0-windows`) · 35 projects (31 executables, 3 libraries, 1 test project)
 
-How finished each tool is, and what is left to do, is in [STATUS.md](STATUS.md).
+Options and examples are in [TOOLS.md](TOOLS.md). How finished each tool is, and what is left to do, is in [STATUS.md](STATUS.md).
 
 ## Repository layout
 
 | Path | Content |
 |---|---|
 | `ConsoleUtils/` | solution `ConsoleUtils.sln`, one folder per project, shared build files |
-| `ConsoleUtils/Directory.Build.props` | settings shared by all projects (output folder `bin\`, no assembly info, unsafe blocks) |
+| `ConsoleUtils/Directory.Build.props` | settings shared by all projects (output folder `bin\`, company, copyright, unsafe blocks); `<Description>` is in each project file |
 | `ConsoleUtils/Directory.Packages.props` | central NuGet package versions |
 | `ConsoleUtils/build.cmd`, `build.sh` | local build helpers |
+| `LICENSE`, `THIRD-PARTY-NOTICES.md`, `licenses/` | MIT license, origin and licenses of the parts by others; copied into every release |
 | `powershell/` | PowerShell helpers (profile snippets, autostart, update check) |
 | `.github/workflows/build.yml` | CI: build, test and smoke test on every push/PR; on a `v*` tag it publishes the release (`ConsoleUtils.zip`, `.sha256`, `VERSION`) |
 | `.github/dependabot.yml` | monthly pull requests for NuGet packages and GitHub actions |
@@ -65,7 +66,7 @@ The solution is organised in the solution folders *Libraries*, *Tools* and *Prot
 
 | Library | Purpose | Platform | LOC |
 |---|---|---|---:|
-| `cross.core` | command line parser, console helpers and colors (Pastel), `AnsiText` (measure/pad/truncate colored strings), console helpers (`Width`, `IsInteractive`, `Run` error frame), hashes/CRC (`Crc32/64`, `Elf32`), `Base58`, MIME detection, `ReadLine`, file type definitions, encoding/convert/string/unit helpers | any | 4326 |
+| `cross.core` | command line parser, console helpers and colors (Pastel), `AnsiText` (measure/pad/truncate colored strings), console helpers (`Width`, `IsInteractive`, `Run` error frame), hashes/CRC (`Crc32/64`, `Elf32`), MIME detection, `ReadLine`, file type definitions, encoding/convert/string/unit helpers | any | 4326 |
 | `windows.core` | file system entries with owner/ACL/links/ADS (`FilesystemEntryInfo`), wildcard file filter, network shares, NTFS data streams, parent process, `ConsoleWindow` (started from Explorer?), `PathHelper`, Windows helpers | win | 2162 |
 | `SevenZipExtractor` | C# wrapper for `7z.dll` (x64 and x86 DLL included) | win (native DLL) | 1824 |
 
@@ -109,4 +110,4 @@ Run with `dotnet test ConsoleUtils/cross.core.tests`; the CI workflow runs them 
   `kb` also has its own clipboard/HTML helpers; `events` has its own colour palette `EventColors`.
 * **Command line handling:** `mk`, `path` and `open` use the raw command line as one path instead of the parsed arguments.
 * **Few tests:** only `cross.core.tests` exists.
-* **CI:** the workflow has not run on GitHub yet; the release job in particular is untested.
+* **CI:** the release job of the workflow has not run on GitHub yet.

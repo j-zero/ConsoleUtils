@@ -1,19 +1,19 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0-windows</TargetFramework>
-    <Description>Take notes by topic</Description>
+    <TargetFramework>net10.0</TargetFramework>
+    <Description>Log book with screenshots, sorted by topics</Description>
     <OutputType>Exe</OutputType>
     <AssemblyName>log</AssemblyName>
-    <RootNamespace>LogNote</RootNamespace>
+    <RootNamespace>lognote</RootNamespace>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>disable</Nullable>
-    <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\cross.core\cross.core.csproj" />
-    <ProjectReference Include="..\windows.core\windows.core.csproj" />
+    <!-- the clipboard of Windows without Windows Forms -->
+    <Compile Include="..\kb\NativeClipboard.cs" LinkBase="kb" />
   </ItemGroup>
 
 </Project>

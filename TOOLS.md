@@ -421,20 +421,65 @@ Exit code: 0 nothing uses it, 10 it is used, 1 error.
 
 ## log
 
-Takes notes, sorted by topics. They are saved in `Documents\LogNote`. *Platform: Windows*
+A log book for your work, for example for the analysis of an incident: write or paste texts and screenshots, they are saved with their time. At the end it makes a document of them. *Platform: any*
 
-    log
+    log                                   # the shell
+    log checked the mail gateway          # save a note in the last topic
+    log -t case-12 "user opened the mail"
+    ipconfig /all | log -t case-12 "config of the client" -
+    log export case-12 --title "Phishing on Monday" report.html
+
+### Shell
 
 | Input | Meaning |
 |---|---|
 | any text | save it as a note in the current topic |
-| `#topic` / `#topic text` | change the topic / save one note there |
-| `:list`, `:cat [topic]` | list the topics, show the notes |
-| `:image` | save the image on the clipboard |
-| `:open` | open the folder |
-| `?`, `:quit` | help, quit |
+| `Alt+V`, `Ctrl+V` | paste a screenshot, copied image files or text; it can stand in the middle of a note. Windows Terminal keeps `Ctrl+V` for text, so use `Alt+V` for images |
+| `Alt+Enter` | a new line |
+| `#topic`, `#topic text` | change the topic, save one note there |
+| `## heading` | begin a new section of the document |
+| `[ ] text` | a task, `:done` checks it |
+| `Tab`, `Up` | complete commands, topics and images; earlier input |
+| `F2`, `Ctrl+D` | all notes on the full screen, quit |
 
-Notes are saved in lower case at the moment.
+A pasted text of several lines gets lines with ` ``` ` around it, so columns stay as they are in the document.
+
+### Commands
+
+They work in the shell with `:` in front, and as `log <command>`.
+
+| Command | Meaning |
+|---|---|
+| `list` | the topics |
+| `cat [topic] [filter]` | show the notes; the filter is `today`, `yesterday`, `2026-12-28`, `7d` or `20` for the last 20 |
+| `today`, `yesterday`, `search <text>`, `tasks` | notes of all topics |
+| `show`, `edit`, `delete`, `done [number]`, `move [number] <topic>` | one note; in the shell the last one without a number |
+| `undo` | take back the last changes, only in the shell |
+| `image [file] [text]` | add an image file, or the image on the clipboard |
+| `iocs [topic]` | IP addresses, URLs, domains, mail addresses, hashes and CVEs in the notes |
+| `export [topic] [filter] [file]` | make a document |
+| `view` | the full screen |
+| `open [number]` | open the folder of the topic, or the image of a note |
+
+If a note begins with a command, write `log -- delete the old server`, or a space in front of `:` and `#` in the shell.
+
+### Document
+
+`export` writes one `.html` file with all images inside, without a file name into the folder of the topic. Print it in the browser for a PDF. A name with `.md` gives Markdown and a folder with the images, `-` writes Markdown to the console.
+It has the entries sorted by time, your sections, numbered images with their SHA-256, and a list of the indicators it has found, written like `evil[.]example`. This list is only a help, please check it. `--no-iocs` leaves it out, `--force` replaces a file.
+Nothing in the document can be clicked, runs scripts or loads something from the internet.
+
+### Files
+
+The notes are text files in `Documents\LogNote`, a folder for each topic with its images beside it. Notes of older versions still work.
+On Linux the clipboard needs `wl-clipboard` (Wayland) or `xclip` (X11).
+
+`~/.logrc` keeps your settings, all of them are also options like `--author`:
+
+    folder = ~/notes
+    author = Your name
+    language = en          # of the document: en or de
+    theme = monokai        # or terminal
 
 ## mk
 

@@ -73,7 +73,7 @@ A release is made from `main` with a tag. The GitHub workflow builds, tests and 
 | [`known`](TOOLS.md#known) | editor for the servers in `known_hosts`, keys in ssh-agent |
 | [`list`](TOOLS.md#list) | `ls`-like file listing |
 | [`locks`](TOOLS.md#locks) | show which programs use a file or directory |
-| [`log`](TOOLS.md#log) | note taking / log book |
+| [`log`](TOOLS.md#log) | log book for texts and screenshots with their time, makes a document of them |
 | [`mk`](TOOLS.md#mk) | create files (`touch`) |
 | [`open`](TOOLS.md#open) | open a file/folder/URL with the default application |
 | [`path`](TOOLS.md#path) | print the full path and copy it to the clipboard |
@@ -88,7 +88,7 @@ A release is made from `main` with a tag. The GitHub workflow builds, tests and 
 
 ### Colors
 
-The tools use the 16 colors of the terminal, so they look like the color theme of your console. Only `events` and the editor of `known` start with Monokai like `hexe`, `--theme terminal` changes that. Files and pipes get no colors.
+The tools use the 16 colors of the terminal, so they look like the color theme of your console. Only `events`, the editor of `known` and the full screen of `log` start with Monokai like `hexe`, `--theme terminal` changes that. Files and pipes get no colors.
 `NO_COLOR=1` switches colors off, `FORCE_COLOR=1` switches them on for pipes, too.
 
 ## License

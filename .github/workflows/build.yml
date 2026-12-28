@@ -58,7 +58,7 @@ jobs:
 
       - name: Smoke test
         run: |
-          foreach ($t in 'list', 'gremlins', 'chaos', 'hash', 'kb', 'consoleutils.update', 'events', 'known', 'locks', 'recode') {
+          foreach ($t in 'list', 'gremlins', 'chaos', 'hash', 'kb', 'consoleutils.update', 'events', 'known', 'locks', 'log', 'recode') {
             & ".\publish\$t.exe" --help | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "$t --help failed with exit code $LASTEXITCODE" }
           }

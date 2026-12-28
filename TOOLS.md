@@ -234,18 +234,32 @@ Finds strange and invisible characters in text files, such as zero-width charact
     gremlins --all --hex file.txt
     gremlins --all --plain --remove-cr --trim-end -o clean.txt file.txt
 
+The marks are the same as in the text mode of [hexe](https://github.com/j-zero/hexe):
+
+| Shown | Meaning |
+|---|---|
+| `␊` `␍␊` `␍` | line ends: LF, CRLF, CR alone |
+| `→` | tab |
+| `·` | space at the end of a line |
+| `⍽` | non-breaking space |
+| `<1b>` `<200b>` `<bom>` | control characters, zero-width and other special characters |
+| `<ff>` in red | bytes that are no valid text |
+| `<00>×12` | repeated 12 times |
+
+The last line counts the findings and the line ends and names the encoding. It is left out if the output is redirected, unless `--summary` is given.
+
 | Option | Meaning |
 |---|---|
 | `-a`, `--all` / `-v`, `--invert` | all lines, or only those without findings |
-| `-x`, `--hex` / `--dec` | show the characters as numbers |
-| `-I`, `-E`, `-S` | ignore valid ASCII, empty lines, spaces at the end of a line |
+| `-x`, `--hex` / `--dec` | show all findings as numbers, also visible ones like `ä`: `<00e4>` or `<228>` |
+| `-I`, `-E`, `-S` | ignore visible characters up to 0xff like `ä`, empty lines, spaces at the end of a line |
 | `-W`, `--crlf` / `-L`, `--lf` | expected line end |
 | `-r`, `--regex <pattern> [...]` / `-R`, `--regex-only` | also, or only, look for own patterns |
 | `-h`, `--head` / `-t`, `--tail`, with `-n <lines>` | only the beginning or the end |
-| `-e`, `--encoding <name>` | ascii, utf8, utf16, utf16be, utf32, utf7 |
+| `-e`, `--encoding <name>` | ascii, latin1, utf8, utf16, utf16be, utf32, utf7 or the number of a code page; recognized without this option |
 | `-o`, `--output <file>` / `-A`, `--output-append` | write into a file |
 | `-C`, `--remove-cr`, `--trim`, `--trim-start`, `--trim-end` | clean up the output |
-| `-p`, `--plain` | no marks, numbers and colors |
+| `-p`, `--plain` | the original bytes without marks, numbers and colors |
 
 ## hash
 

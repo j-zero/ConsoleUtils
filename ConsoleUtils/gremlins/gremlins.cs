@@ -16,12 +16,9 @@ namespace gremlins
     {
         static CmdParser cmd;
         static int defaultLineCount = 10;
-        static char nonPrintableChar = '·';
-        static char[] trimArray = new char[] { ' ', '\t', '\r' };
 
         static string outputFile = null;
-        static Encoding encoding = Encoding.UTF8;
-        static Encoding defaultEncoding = Encoding.UTF8;
+        static Encoding encoding = null; // recognized
 
         static string color1 = "bright-green";
         static string color2 = "green";
@@ -54,7 +51,7 @@ namespace gremlins
                 },
 
 
-                { "ignore-ascii", "I", CmdCommandTypes.FLAG, "Ignore valid ascii chars (0x7f - 0xff)" },
+                { "ignore-ascii", "I", CmdCommandTypes.FLAG, "Ignore visible characters up to 0xff, like ä" },
                 { "no-empty-lines", "E", CmdCommandTypes.FLAG, "Don't parse empty lines as gremlins" },
                 { "no-space-on-line-end", "S", CmdCommandTypes.FLAG, "Don't parse spaces on line end as gremlin" },
 
@@ -67,15 +64,17 @@ namespace gremlins
                 { "no-cr", "", CmdCommandTypes.FLAG, "Don't show <CR>" },
                 { "no-lf", "", CmdCommandTypes.FLAG, "Don't show <LF>" },
 
-                { "no-space", "", CmdCommandTypes.FLAG, "Don't mark spaces" },
+                { "no-space", "", CmdCommandTypes.FLAG, "Don't mark spaces on line end" },
                 { "no-tab", "", CmdCommandTypes.FLAG, "Don't mark tabulators" },
                 { "no-colors", "", CmdCommandTypes.FLAG, "Don't color output" },
                 { "no-line-numbers", "l", CmdCommandTypes.FLAG, "Don't show line numbers" },
-                { "no-hex", "X", CmdCommandTypes.FLAG, "Don't show unprintable gremlins as hex values" },
-                { "hex", "x", CmdCommandTypes.FLAG, "Show gremlins as hex values" },
-                { "dec", "", CmdCommandTypes.FLAG, "Show gremlins as decimal values" },
+                { "no-hex", "X", CmdCommandTypes.FLAG, "Write invisible characters as they are" },
+                { "hex", "x", CmdCommandTypes.FLAG, "Show all gremlins as hex values: <00e4>" },
+                { "dec", "", CmdCommandTypes.FLAG, "Show all gremlins as decimal values: <228>" },
 
-                { "plain", "p", CmdCommandTypes.FLAG, $"Combines {"--no-cr".Pastel(color1)}, {"--no-space".Pastel(color1)}, {"--no-tab".Pastel(color1)},{"--no-line-numbers".Pastel(color1)}, {"--no-colors".Pastel(color1)}, {"--no-hex".Pastel(color1)}" },
+                { "summary", "", CmdCommandTypes.FLAG, "Show the summary at the end also if the output is redirected" },
+
+                { "plain", "p", CmdCommandTypes.FLAG, $"Write the original bytes without any marks. Combines {"--no-cr".Pastel(color1)}, {"--no-space".Pastel(color1)}, {"--no-tab".Pastel(color1)},{"--no-line-numbers".Pastel(color1)}, {"--no-colors".Pastel(color1)}, {"--no-hex".Pastel(color1)}" },
 
                 { "regex", "r", CmdCommandTypes.MULTIPE_PARAMETER, new CmdParameters() {
                         { CmdParameterTypes.STRING, null }
@@ -92,8 +91,8 @@ namespace gremlins
                     }, "Output file" },
 
                  { "encoding", "e", CmdCommandTypes.PARAMETER, new CmdParameters() {
-                        { CmdParameterTypes.STRING, "utf8" }
-                  },   $"Force encoding to {"ascii".Pastel(color2)}, {"utf8".Pastel(color2)} (default), {"utf16".Pastel(color2)}, {"utf7".Pastel(color2)}, {"utf32".Pastel(color2)}, {"utf16be".Pastel(color2)} or <{"int".Pastel(color2)}> as codepage" },
+                        { CmdParameterTypes.STRING, "auto" }
+                  },   $"Encoding: {"auto".Pastel(color2)} (default, recognizes it), {"ascii".Pastel(color2)}, {"latin1".Pastel(color2)}, {"utf8".Pastel(color2)}, {"utf16".Pastel(color2)}, {"utf7".Pastel(color2)}, {"utf32".Pastel(color2)}, {"utf16be".Pastel(color2)} or <{"int".Pastel(color2)}> as codepage" },
                  //   }, "Force encoding. <string> could be \"utf8\" (default), \"ascii\", \"utf7\", \"utf16\", \"utf16be\",\"utf32le\", \"utf32be\"" },
 
                 { "output-append", "A", CmdCommandTypes.FLAG, "Append to output file" },
@@ -102,7 +101,7 @@ namespace gremlins
                 { "trim-start", "", CmdCommandTypes.FLAG, "Trim spaces at start of line for output" },
                 { "trim", "", CmdCommandTypes.FLAG, "Trim spaces at start/end of line for output" },
 
-                { "remove-cr", "C", CmdCommandTypes.FLAG, "Remove carrige return in output" }
+                { "remove-cr", "C", CmdCommandTypes.FLAG, "Write <LF> instead of <CR><LF> in output" }
 
             };
    
@@ -122,8 +121,6 @@ namespace gremlins
 
                 if (cmd.HasFlag("no-colors") || cmd.HasFlag("plain") || cmd.HasFlag("output") || Console.IsOutputRedirected)
                     Pastel.ConsoleExtensions.Disable();
-
-                string[] lines = new string[0];
 
                 long lineCount = cmd["lines"].Longs[0];
 
@@ -149,6 +146,11 @@ namespace gremlins
 
                     switch (str_encoding)
                     {
+                        case "auto":
+                            break;
+                        case "latin1":
+                            encoding = Encoding.Latin1;
+                            break;
                         case "ascii":
                             encoding = Encoding.ASCII;
                             break;
@@ -173,7 +175,7 @@ namespace gremlins
                             {
                                 try
                                 {
-                                    encoding = Encoding.GetEncoding(codepage);
+                                    encoding = CodePagesEncodingProvider.Instance.GetEncoding(codepage) ?? Encoding.GetEncoding(codepage);
                                 }
                                 catch
                                 {
@@ -188,7 +190,7 @@ namespace gremlins
                     }
                     
                 }
-                Console.OutputEncoding = encoding;
+                Console.OutputEncoding = new UTF8Encoding(false);
 
                 // a given file comes first: in scripts stdin is often redirected without any data
                 byte[] data = null;
@@ -211,22 +213,61 @@ namespace gremlins
                     Exit(0);
                 }
 
-                if (Console.IsInputRedirected)
-                    Pastel.ConsoleExtensions.Disable();
+                bool plain = cmd.HasFlag("plain");
+                if (cmd["output"].StringIsNotNull)
+                    outputFile = cmd["output"].String;
+                var options = new ViewOptions
+                {
+                    All = cmd.HasFlag("all"),
+                    Invert = cmd.HasFlag("invert"),
+                    Plain = plain,
+                    Hex = cmd.HasFlag("hex"),
+                    Decimal = cmd.HasFlag("dec"),
+                    NoHex = cmd.HasFlag("no-hex"),
+                    NoCr = cmd.HasFlag("no-cr"),
+                    NoLf = cmd.HasFlag("no-lf"),
+                    NoSpace = cmd.HasFlag("no-space"),
+                    NoTab = cmd.HasFlag("no-tab"),
+                    NoLineNumbers = cmd.HasFlag("no-line-numbers"),
+                    Summary = cmd.HasFlag("summary") || !plain && outputFile == null && !Console.IsOutputRedirected,
+                    IgnoreLatin = cmd.HasFlag("ignore-ascii"),
+                    NoEmptyLines = cmd.HasFlag("no-empty-lines"),
+                    NoSpaceOnLineEnd = cmd.HasFlag("no-space-on-line-end"),
+                    RegexOnly = cmd.HasFlag("regex-only"),
+                    CrLf = cmd.HasFlag("crlf") || !cmd.HasFlag("lf") && isWindows,
+                    TrimStart = cmd.HasFlag("trim-start") || cmd.HasFlag("trim"),
+                    TrimEnd = cmd.HasFlag("trim-end") || cmd.HasFlag("trim"),
+                    RemoveCr = cmd.HasFlag("remove-cr")
+                };
+                if (cmd.Exists("regex"))
+                    options.Patterns.AddRange(cmd["regex"].Strings.Where(p => p != null).Select(p => new Regex(p)));
 
-                string text = encoding.GetString(data).TrimStart('\uFEFF');
-                if (text.EndsWith('\n')) // the end of the last line is not the beginning of another one
-                    text = text.Substring(0, text.Length - 1);
-                lines = data.Length == 0 ? new string[0] : text.Split('\n');
-
-                if (cmd["output"].Strings.Length > 0 && cmd["output"].Strings[0] != null)
-                {  // output file
-                    outputFile = cmd["output"].Strings[0];
-                    if(!cmd.HasFlag("output-append"))
-                        System.IO.File.WriteAllText(outputFile, string.Empty); 
+                // written at the end, so the output can be the same file
+                using var output = new MemoryStream();
+                var decoder = TextDecoder.Create(data, encoding);
+                bool converted = decoder == null; // utf7 and Asian code pages have no fixed units
+                if (converted)
+                {
+                    data = Encoding.UTF8.GetBytes(encoding.GetString(data));
+                    decoder = TextDecoder.Create(data, Encoding.UTF8);
                 }
+                new GremlinView(data, decoder, options, output).Run((int)offset, (int)length);
+                byte[] result = output.ToArray();
+                if (converted && plain)
+                    result = encoding.GetBytes(Encoding.UTF8.GetString(result));
 
-                GremlinDump(lines, (int)offset, (int)length);
+                if (outputFile != null)
+                {
+                    using var file = new FileStream(outputFile, cmd.HasFlag("output-append") ? FileMode.Append : FileMode.Create);
+                    file.Write(result);
+                }
+                else if (plain || Console.IsOutputRedirected)
+                {
+                    using var stdout = Console.OpenStandardOutput();
+                    stdout.Write(result);
+                }
+                else
+                    Console.Write(Encoding.UTF8.GetString(result));
             }
             catch (Exception ex)
             {
@@ -237,239 +278,6 @@ namespace gremlins
             Exit(0);
         }
 
-        public static void GremlinDump(string[] lines, int start = 0, int length = 0)
-        {
-            if (lines.Length == 0) return;
-            //string[] lines = Encoding.UTF8.GetString(bytes).Split('\n');
-            int lineNumberLength = (int)Math.Log10(lines.Length) + 1;
-            //.PadLeft(offsetLength, '0')
-            int offset = start;
-            bool utf8Gremlins = cmd.HasFlag("ignore-ascii");
-
-            if (offset < 0)
-            {
-                if (lines.Length < (start * -1))
-                    offset = 0;
-                else
-                    offset = lines.Length + offset;
-            }
-
-            int lineNumber = offset;
-            int printLineNumber = 0;
-
-            int lastLine = offset + length;
-
-            if (lastLine > lines.Length || lastLine == 0)
-                lastLine = lines.Length;
-
-            //bool isCRLFFormat = (lines.Length > 2 && lines[0].EndsWith("\r") && lines[1].EndsWith("\r"));
-
-            for (int l = offset; l < lastLine; l++)
-            {
-                bool isGremlin = false;
-
-                string newLine = "";
-                string line = lines[l];
-                
-                bool lineEndsWithSpace = line.EndsWith("\t\r") || line.EndsWith(" \r") || line.EndsWith(" ") || line.EndsWith("\t");
-                int SpaceEndIndex = FindFirstSpaceOfLineEnd(line);
-                bool isCRBad = false;
-
-                if (cmd.HasFlag("lf"))
-                {
-                    isGremlin |= line.EndsWith("\r");
-                    isCRBad = true;
-                }
-                else if (cmd.HasFlag("crlf"))
-                {
-                    isGremlin |= !line.EndsWith("\r");
-                    isCRBad = false;
-                }
-                else
-                {
-                    if (isWindows)
-                    {
-                        isGremlin |= !line.EndsWith("\r");
-                        isCRBad = false;
-                    }
-                    else
-                    {
-                        isGremlin |= line.EndsWith("\r");
-                        isCRBad = true;
-                    }
-                }
-
-
-
-
-                /*
-                if (cmd.HasFlag("lf") && line.EndsWith("\r"))
-                    isGremlin |= true;
-
-                if (cmd.HasFlag("crlf") && !line.EndsWith("\r"))
-                    isGremlin |= true;
-                */
-
-                if (!cmd.HasFlag("regex-only"))
-                    isGremlin |= (!cmd.HasFlag("no-space-on-line-end") && lineEndsWithSpace) || !cmd.HasFlag("no-empty-lines") && (string.IsNullOrEmpty(line) || Regex.IsMatch(line, @"^\s*$"));
-
-                bool isCustomGremlin = false;
-
-                //if ((l == lastLine - 1) && (lines[l] == string.Empty))
-                //    continue;
-
-                lineNumber++;
-
-                //string l = line.Replace("\r", "\\r".Pastel("bright-green"));
-
-               
-                bool hadCR = line.EndsWith("\r");
-
-                if (cmd.HasFlag("trim-end"))
-                    line = line.TrimEnd(trimArray);
-                if (cmd.HasFlag("trim-start"))
-                    line = line.TrimStart(trimArray);
-                if (cmd.HasFlag("trim"))
-                    line = line.Trim(trimArray);
-
-                bool hasCR = line.EndsWith("\r");
-
-                if (hadCR && !hasCR) // add CR if it was removed
-                    line += "\r";
-
-                if (cmd.HasFlag("remove-cr"))
-                    line = line.TrimEnd('\r');
-
-                for(int currentCharIndex = 0;  currentCharIndex < line.Length; currentCharIndex++)
-                //foreach (char c in line)
-                {
-                    char c = line[currentCharIndex];
-                    bool charIsGremlin = false;
-                    int i = (int)c;
-                    string color = GetColor(i, true);
-
-                    bool maybeGremlin = (i != 0x0a && i != 0x0d && i != 0x09 && (i < 32 || i > (utf8Gremlins ? 0xff : 0x7f))) || (i == 0x0d && isCRBad);
-
-                    if (!cmd.HasFlag("regex-only"))
-                        charIsGremlin = maybeGremlin;
-                    ;
-                    if (i == 0x0d && !cmd.HasFlag("hex"))    // CR
-                        newLine += ((cmd.HasFlag("no-cr") || cmd.HasFlag("plain") ? "\r" : "\\r").Pastel(isCRBad ? ColorTheme.Warning2 : ColorTheme.DarkColor));
-
-                    else if (i == 0x09 && !(lineEndsWithSpace && currentCharIndex >= 0 && currentCharIndex >= SpaceEndIndex))    // <TAB>
-                        newLine += ((cmd.HasFlag("no-tab") || cmd.HasFlag("plain") ? "\t" : $"\\t{nonPrintableChar}{nonPrintableChar}").Pastel(ColorTheme.DarkColor));
-
-                    else if (i == 0x09 && (lineEndsWithSpace && currentCharIndex >= 0 && currentCharIndex >= SpaceEndIndex))  //    <TAB> at end of line
-                        newLine += ((cmd.HasFlag("no-tab") || cmd.HasFlag("plain") ? "\t" : ($"\\t{nonPrintableChar}{nonPrintableChar}").Pastel(ColorTheme.DarkColor)).PastelBg(ColorTheme.Warning1));
-
-                    else if (i == 0x20 && !(lineEndsWithSpace && currentCharIndex >= 0 && currentCharIndex >= SpaceEndIndex))    // Spaces in line
-                        newLine += ((cmd.HasFlag("no-space") || cmd.HasFlag("plain") ? " " : " ").Pastel(ColorTheme.DarkColor));
-
-                    else if (char.IsWhiteSpace(c) && (lineEndsWithSpace && currentCharIndex >= 0 && currentCharIndex >= SpaceEndIndex)) // other whitespace at end of line
-                        newLine += ((cmd.HasFlag("no-space") || cmd.HasFlag("plain") ? " " : " ").PastelBg(ColorTheme.Warning1));
-
-                    else if (charIsGremlin || !ConsoleHelper.IsPrintable(c)) // Unprintable (control chars (except <LF>, <TAB>), UTF-8, etc.)
-                    {    
-                        if (cmd.HasFlag("hex"))
-                            newLine += ("\\x".Pastel(ColorTheme.HighLight1) + i.ToString("X2").ToLower()).Pastel(ColorTheme.HighLight2);
-                        else if (cmd.HasFlag("dec"))
-                            newLine += ("\\".Pastel(ColorTheme.HighLight1) + i.ToString()).Pastel(ColorTheme.HighLight2);
-                        else
-                        {
-                            if (cmd.HasFlag("plain"))
-                                newLine += c.ToString().Pastel(ColorTheme.HighLight2);
-                            else if (!ConsoleHelper.IsPrintable(c))
-                            {
-                                newLine += cmd.HasFlag("no-hex") ? c.ToString() : ("\\x" + i.ToString("X").ToLower()).Pastel(ColorTheme.HighLight2);
-                            }
-                            else
-                            {
-                                newLine += c.ToString().Pastel(ColorTheme.HighLight2);
-                            }
-                        }
-                    }
-
-                    else
-                        newLine += ($"{c}".Pastel(color));
-
-                    isGremlin |= charIsGremlin;
-                }
-                
-                if (cmd.Exists("regex"))
-                {   
-                    foreach(string pattern in cmd["regex"].Strings)
-                        isCustomGremlin |= Regex.IsMatch(lines[l], pattern);
- 
-                    isGremlin |= isCustomGremlin;
-
-                }
-
-                if ((!cmd.HasFlag("invert") && isGremlin) ^ (cmd.HasFlag("invert") && !isGremlin) || cmd.HasFlag("all"))
-                {
-                    printLineNumber++;
-
-                    string offsetColor = printLineNumber % 2 == 0 ? ColorTheme.OffsetColor : ColorTheme.OffsetColor2;
-                    string offsetHighlightColor = printLineNumber % 2 == 0 ? ColorTheme.Warning1 : ColorTheme.Warning2;
-
-                    string lineColor = isGremlin ? offsetHighlightColor : offsetColor;
-
-                    if (isCustomGremlin)
-                        lineColor = ColorTheme.HighLight2;
-
-                    string strLineNumber = lineNumber.ToString().PadLeft(lineNumberLength, '0');
-                    Write(
-                        (cmd.HasFlag("no-line-numbers") || cmd.HasFlag("plain") ? "" : $"{strLineNumber.Pastel(lineColor)}: ") + $"{newLine}{(cmd.HasFlag("plain") || cmd.HasFlag("no-lf") ? "" : "\\n".Pastel(ColorTheme.DarkColor))}\n"
-                       );
-                    ;
-                }
-            }
-        }
-
-        static string GetColor(int b, bool isOdd)
-        {
-            string color = isOdd ? ColorTheme.Default1 : ColorTheme.Default1;    // default blue;
-
-            if (b == 0x00)
-                color = isOdd ? ColorTheme.Null1 : ColorTheme.Null2;
-            else if (b == 0x0d || b == 0x0a)    // CR LF
-                color = isOdd ? ColorTheme.SpecialChar1 : ColorTheme.SpecialChar2;
-            else if (b < 32)
-                color = isOdd ? ColorTheme.HighLight2 : ColorTheme.HighLight1;
-            else if (b > 127 && b <= 255)                   // US-ASCII
-                color = isOdd ? ColorTheme.OffsetColorHighlight : ColorTheme.OffsetColor;
-            else if (b > 255)
-                color = isOdd ? ColorTheme.Red1 : ColorTheme.Red2;
-
-            return color;
-        }
-
-        static int FindFirstSpaceOfLineEnd(string line)
-        {
-            int result = -1;
-            for(int i = line.Length-1; i>0; i--)
-            {
-                if (char.IsWhiteSpace(line[i]) || line[i] == '\r')
-                {
-                    result = i;
-                }
-                else
-                    break;
-            }
-
-            return result;
-        }
-
-        static void Write(string output)
-        {
-            if (outputFile != null)
-            {
-                File.AppendAllText(outputFile, output);
-            }
-            else
-            {
-                Console.Write(output);
-            }
-        }
         public static void Die(string msg, int errorcode)
         {
             ConsoleHelper.WriteError(msg);

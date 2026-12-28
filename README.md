@@ -76,6 +76,7 @@ A release is made from `main` with a tag. The GitHub workflow builds, tests and 
 | [`mk`](TOOLS.md#mk) | create files (`touch`) |
 | [`open`](TOOLS.md#open) | open a file/folder/URL with the default application |
 | [`path`](TOOLS.md#path) | print the full path and copy it to the clipboard |
+| [`plug`](TOOLS.md#plug) | show devices as they are plugged in, with COM port or drive letter |
 | [`recode`](TOOLS.md#recode) | convert encoding and line ends of text files |
 | [`rip`](TOOLS.md#rip) | put files in the recycle bin instead of deleting them |
 | [`rmline`](TOOLS.md#rmline) | delete a line from a file: `rmline file.ext:LINE` |

@@ -8,7 +8,7 @@ Most tools show all options with `--help`. How finished they are is in [STATUS.m
 **Files:** [chaos](#chaos) · [file](#file) · [gremlins](#gremlins) · [hash](#hash) · [hexe](https://github.com/j-zero/hexe) · [img](#img) · [list](#list) · [locks](#locks) · [mk](#mk) · [open](#open) · [path](#path) · [recode](#recode) · [rip](#rip) · [rmline](#rmline) · [seek](#seek) · [unpack](#unpack)
 **Clipboard and notes:** [kb](#kb) · [log](#log)
 **Network:** [certy](#certy) · [download](#download) · [google](#google) · [subnet](#subnet) · [tulpn](#tulpn)
-**System:** [coffee](#coffee) · [events](#events) · [free](#free) · [hekate](#hekate) · [sudo](#sudo)
+**System:** [coffee](#coffee) · [events](#events) · [free](#free) · [hekate](#hekate) · [plug](#plug) · [sudo](#sudo)
 **Numbers and dates:** [bits](#bits) · [d](#d)
 **Others:** [consoleutils.update](#consoleutilsupdate)
 
@@ -425,6 +425,23 @@ Opens a file, a directory or a URL with the default application, without an argu
 Prints the full path of a file, or of the current directory, and copies it to the clipboard. *Platform: Windows*
 
     path [file]
+
+## plug
+
+Shows the devices that were plugged in, with their COM port or drive letter. *Platform: Windows*
+
+    plug                  what was plugged in since Windows started
+    plug --watch          then report what is plugged in (+) and out (-)
+    plug --com            all devices with a COM or LPT port
+
+A stick or an adapter is several devices in Windows, `plug` shows it as one line with its name, class, USB vendor and product id and serial number. A device without a driver is marked. Devices that only exist in software are left out, `--all` shows them. After sleep, Windows may report devices as new that were there before. No admin rights are needed.
+
+| Option | Meaning |
+|---|---|
+| `-w`, `--watch` | wait for changes, until Ctrl+C |
+| `-c`, `--com` | devices with a COM or LPT port |
+| `-a`, `--all` | all devices that are present |
+| `-e`, `--extended` | also the device ids of Windows |
 
 ## recode
 

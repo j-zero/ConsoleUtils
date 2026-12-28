@@ -31,6 +31,7 @@
     <ProjectReference Include="..\list\list.csproj" />
     <ProjectReference Include="..\locks\locks.csproj" />
     <ProjectReference Include="..\mk\mk.csproj" />
+    <ProjectReference Include="..\plug\plug.csproj" />
     <ProjectReference Include="..\rip\rip.csproj" />
     <ProjectReference Include="..\tulpn\tulpn.csproj" />
     <ProjectReference Include="..\unpack\unpack.csproj" />

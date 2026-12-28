@@ -51,6 +51,7 @@ The solution is organised in the solution folders *Libraries*, *Tools* and *Prot
 | `mk` | `touch` – create files | any | – | 83 |
 | `open` | open a file/folder/URL with the default application | win | – | 151 |
 | `path` | print the full path and copy it to the clipboard | win | – | 86 |
+| `plug` | show devices as they are plugged in, with COM port or drive letter | win | cross | 450 |
 | `recode` | convert encoding and line ends of text files | any | cross | 383 |
 | `rip` | move files to the recycle bin instead of deleting them (wildcards, exit code) | win | – | 330 |
 | `rmline` | delete a line from a file: `rmline file.ext:LINE` | any | – | 168 |

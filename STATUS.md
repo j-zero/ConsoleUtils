@@ -20,7 +20,7 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 | `log` | 🟡 | works, error handling missing, small command set |
 | `google` | 🟡 | works, only Google |
 | `mk`, `path`, `open` | 🟡 | work, take only one path |
-| `certy`, `gremlins`, `chaos`, `coffee`, `d`, `events`, `file`, `free`, `list`, `hekate`, `subnet`, `rmline`, `recode`, `locks`, `rip`, `kb`, `consoleutils.update` | 🟢 | finished |
+| `certy`, `gremlins`, `chaos`, `coffee`, `d`, `events`, `file`, `free`, `list`, `hekate`, `subnet`, `rmline`, `recode`, `locks`, `plug`, `rip`, `kb`, `consoleutils.update` | 🟢 | finished |
 
 ---
 
@@ -88,6 +88,7 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 | Tool | Notes |
 |---|---|
 | `certy` | complete: certificate, chain and PEM of a host, read with BouncyCastle. STARTTLS, proxy, `--sni`, `--timeout`, host name and signature check. No tests yet. |
+| `plug` | complete: devices since the start of Windows, COM/LPT ports, drive letters, `--watch`. Plugging in and out is tested with simulated devices only. |
 | `gremlins` | complete. `Exit()` (pause when started from Explorer) is commented out with a `Todo Windows/Linux`. |
 | `events` | complete: live view with levels, channels, filter and query, settings in an overlay and in `~/.eventsrc`, log file as text, colored or XML. |
 | `chaos` | complete (shuffle, sort, uniq, count, case, encoding). |
@@ -113,6 +114,6 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 2. ~~"Press any key" from Explorer~~ **done:** `windows.core.ConsoleWindow.PauseIfStartedFromExplorer()` replaces the copies (only if a person can press a key).
 3. ~~Stack traces for bad input~~ **done:** `ConsoleHelper.Run(...)` wraps `Main` in `bits`, `img`, `download`, `certy`, `unpack`, `hash`, `free` and `tulpn`: one readable line and exit code 1. `CONSOLEUTILS_DEBUG=1` shows the complete exception. Tools that handle errors themselves are not wrapped yet.
 4. **Exit codes.** Better, but not checked for every tool.
-5. **Tests.** `cross.core.tests` covers the shared code and the overlay of `events`, and starts `bits`, `chaos`, `consoleutils.update`, `gremlins`, `recode`, `rmline` and `subnet` as programs. `windows.tests` starts `coffee`, `download`, `events`, `file`, `free`, `hash`, `hekate`, `img`, `kb`, `list`, `locks`, `mk`, `rip`, `tulpn` and `unpack` on Windows. `log`, `seek`, `open`, `google`, `path` and `sudo` have none yet.
+5. **Tests.** `cross.core.tests` covers the shared code and the overlay of `events`, and starts `bits`, `chaos`, `consoleutils.update`, `gremlins`, `recode`, `rmline` and `subnet` as programs. `windows.tests` starts `coffee`, `download`, `events`, `file`, `free`, `hash`, `hekate`, `img`, `kb`, `list`, `locks`, `mk`, `plug`, `rip`, `tulpn` and `unpack` on Windows. `log`, `seek`, `open`, `google`, `path` and `sudo` have none yet.
 6. **Tool-specific copies** of shared code: `rip` (own `FileAndDirectoryFilter`).
 7. **Measuring colored text.** Use `AnsiText` from `cross.core` (`VisibleLength`, `PadRightVisible`, `TruncateVisible`, `Strip`) instead of `string.Length`/`PadRight` on strings that went through `.Pastel()`. `list`, `unpack` and `tulpn` still pad before coloring and could use it.

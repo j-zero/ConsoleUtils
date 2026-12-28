@@ -56,7 +56,7 @@ The solution is organised in the solution folders *Libraries*, *Tools* and *Prot
 | `subnet` | subnet calculator | any | cross | 456 |
 | `sudo` | run a command elevated | win | cross, win | 163 |
 | `tulpn` | list listening TCP ports with the owning process command line | win | cross, win | 249 |
-| `unpack` | list / extract archives (7-Zip) | win | cross, win, SevenZipExtractor | 242 |
+| `unpack` | list / extract archives (SharpCompress, DiscUtils) | win | cross, win | 366 |
 
 ## Libraries
 
@@ -64,7 +64,6 @@ The solution is organised in the solution folders *Libraries*, *Tools* and *Prot
 |---|---|---|---:|
 | `cross.core` | command line parser, console helpers and colors (Pastel), `AnsiText` (measure/pad/truncate colored strings), console helpers (`Width`, `IsInteractive`, `Run` error frame), hashes/CRC (`Crc32/64`, `Elf32`), MIME detection, `ReadLine`, file type definitions, encoding/convert/string/unit helpers, `Git` (reads repositories without git) | any | 5966 |
 | `windows.core` | file system entries with owner/ACL/links/ADS (`FilesystemEntryInfo`), wildcard file filter, network shares, NTFS data streams, parent process, `ConsoleWindow` (started from Explorer?), `PathHelper`, Windows helpers | win | 2162 |
-| `SevenZipExtractor` | C# wrapper for `7z.dll` (x64 and x86 DLL included) | win (native DLL) | 1824 |
 
 `windows.core` references `cross.core`; tools that reference `windows.core` get `cross.core` through it, but list both explicitly.
 The former .NET Framework library `leviathan.core` was split into these two and removed.
@@ -75,7 +74,8 @@ Versions are defined once in `ConsoleUtils/Directory.Packages.props`.
 
 | Package | Used by |
 |---|---|
-| `Mime`, `MimeTypesMap` | `cross.core` (MIME detection), `open` |
+| `Mime`, `MimeTypesMap` | `cross.core` (MIME detection), inside of `file` and `list` |
+| `SharpCompress`, `LTRData.DiscUtils.Udf` | `unpack` |
 | `System.Management` | `windows.core` |
 | `System.Drawing.Common` | `img`, `kb` (through Windows Forms) |
 | `System.Diagnostics.EventLog` | `events` |
@@ -104,5 +104,5 @@ Run with `dotnet test ConsoleUtils/cross.core.tests`; the CI workflow runs them 
 * **Tool-specific copies of shared code:** `rip` has its own `FileAndDirectoryFilter.cs` (different API than the one in `windows.core`),
   `events` has its own list of color names `EventColors`.
 * **Command line handling:** `mk`, `path` and `open` use the raw command line as one path instead of the parsed arguments.
-* **Few tests:** only `cross.core.tests` exists.
+* **Few tests:** see `STATUS.md`.
 * **CI:** the release job of the workflow has not run on GitHub yet.

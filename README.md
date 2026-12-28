@@ -9,6 +9,7 @@ Collection of small console utilities for Windows (.NET 10). Some may not work, 
 ## Install
 
 Download `ConsoleUtils.zip` from the [latest release](https://github.com/j-zero/ConsoleUtils/releases/latest), unpack it and add the folder to your `PATH`.
+Each tool is a single `.exe`, you can also take only the ones you need.
 Releases after v0.14.0 need the [.NET 10 runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (Desktop Runtime).
 
 ## Build
@@ -18,7 +19,7 @@ Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 ```powershell
 cd ConsoleUtils
 dotnet build ConsoleUtils.sln --configuration Release -p:Platform=x64
-dotnet msbuild precompile/precompile.proj -restore -t:Precompile    # optional, the tools start faster
+dotnet msbuild publish/publish.proj -t:Publish    # optional: one exe for each tool, in publish\
 ```
 
 All executables end up in `bin\` in the repository root. Add that folder to your `PATH`.
@@ -35,7 +36,8 @@ consoleutils.update upgrade -y # install without asking
 ```
 
 The download is verified with its SHA-256 checksum, files that are in use are renamed and replaced, and everything is
-restored if the update fails. See `consoleutils.update help`.
+restored if the update fails. Programs and files of earlier releases that no longer exist are removed, but only if their
+checksum shows that they are from ConsoleUtils. After the update from v0.14.0 or older start `consoleutils.update` once more for this. See `consoleutils.update help`.
 
 ## Releases
 
@@ -88,5 +90,5 @@ The tools use the 16 colors of the terminal, so they look like the color theme o
 
 ## License
 
-[MIT](LICENSE). Some parts are by others and have their own licenses, among them `7z.dll` (GNU LGPL).
+[MIT](LICENSE). Some parts are by others and have their own licenses.
 They are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

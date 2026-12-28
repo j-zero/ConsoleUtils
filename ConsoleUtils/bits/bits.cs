@@ -125,6 +125,10 @@ namespace bits
                 if (System.IO.Directory.Exists(directory))
                     foreach (string file in System.IO.Directory.GetFiles(directory, "*.bits").OrderByDescending(f => f, StringComparer.Ordinal)) // units before constants
                         RunScript(file, System.IO.File.ReadAllLines(file), 0);
+                else
+                    foreach (string file in new[] { "units.bits", "constants.bits" })
+                        if (EmbeddedFiles.Read(file) is { } data)
+                            RunScript(file, new System.IO.StreamReader(new System.IO.MemoryStream(data)).ReadToEnd().Split('\n'), 0);
                 calculator.HideDefinitions();
                 RunScript(own, lines, 0);
             };

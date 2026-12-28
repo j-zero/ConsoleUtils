@@ -21,6 +21,8 @@ build/
 bld/
 [Bb]in/
 [Oo]bj/
+# files of a release, made by ConsoleUtils/publish/publish.proj
+/publish/
 
 # Visual Studio 2015 cache/options directory
 .vs/

@@ -55,6 +55,7 @@ namespace consoleutils.update
         const string ZipName = "ConsoleUtils.zip";
         const string ChecksumName = "ConsoleUtils.zip.sha256";
         const string VersionFile = "VERSION";
+        const string ManifestFile = "FILES.sha256"; // all files of the release
         const string OldMarker = ".old-";
 
         const int ExitOk = 0, ExitError = 1, ExitUpdateAvailable = 10;
@@ -156,6 +157,7 @@ namespace consoleutils.update
         static async Task<int> Interactive()
         {
             Banner();
+            RemoveFilesOfOldReleases();
             var local = LocalVersion();
             var release = await GetLatestRelease();
             var remote = AppVersion.Parse(release.Tag);
@@ -198,6 +200,7 @@ namespace consoleutils.update
 
         static async Task<int> Upgrade()
         {
+            RemoveFilesOfOldReleases();
             var local = LocalVersion();
             var release = await GetLatestRelease();
             var remote = AppVersion.Parse(release.Tag);
@@ -237,7 +240,9 @@ namespace consoleutils.update
                 CheckZip(zip);
 
                 Info($"installing into {AppDirectory.Pastel(color1)}");
+                var before = ReadManifest();
                 int count = ApplyZip(zip, AppDirectory);
+                RemoveObsolete(before.Select(f => (f.Key, new[] { f.Value })));
 
                 File.WriteAllText(Path.Combine(AppDirectory, VersionFile), release.Tag + Environment.NewLine);
                 Info($"{count} files updated to {release.Tag.Pastel(color1)}.");
@@ -372,6 +377,75 @@ namespace consoleutils.update
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 // cleaning up is optional
+            }
+        }
+
+        // ---- files that a new release no longer has -------------------------------------------
+
+        /// <summary>The files of the installed release and their checksums. Empty before the first release with this list.</summary>
+        static Dictionary<string, string> ReadManifest()
+        {
+            var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            string path = Path.Combine(AppDirectory, ManifestFile);
+            if (File.Exists(path))
+                foreach (string line in File.ReadLines(path))
+                    if (Regex.Match(line, @"^([0-9a-fA-F]{64}) [ *](.+)$") is { Success: true } m)
+                        files[m.Groups[2].Value.Trim().Replace('\\', '/')] = m.Groups[1].Value;
+            return files;
+        }
+
+        /// <summary>Releases up to v0.14.0 had no list of their files, this updater knows them.</summary>
+        static void RemoveFilesOfOldReleases()
+        {
+            if (EmbeddedFiles.Read("old-releases.txt") is not { } data)
+                return;
+            RemoveObsolete(Encoding.UTF8.GetString(data).Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Contains('\t') && !l.StartsWith('#'))
+                .Select(l => l.Split('\t')).Select(p => (p[0], p[1].Split(' '))));
+        }
+
+        /// <summary>
+        /// Deletes files of an earlier release that the installed one no longer has. The checksum must be the one of the release:
+        /// a file with the same name from somewhere else stays, like a newer hexe.exe.
+        /// </summary>
+        static void RemoveObsolete(IEnumerable<(string Name, string[] Checksums)> files)
+        {
+            var current = ReadManifest();
+            if (!current.Keys.Any(f => f.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)))
+                return; // without the list nobody knows what is still needed
+
+            string root = AppDirectory + Path.DirectorySeparatorChar;
+            var removed = new List<string>();
+            foreach (var (name, checksums) in files)
+            {
+                string path = Path.GetFullPath(Path.Combine(AppDirectory, name));
+                if (current.ContainsKey(name) || name.Equals(VersionFile, StringComparison.OrdinalIgnoreCase) || name.Equals(ManifestFile, StringComparison.OrdinalIgnoreCase)
+                    || !path.StartsWith(root, StringComparison.OrdinalIgnoreCase) || !File.Exists(path))
+                    continue;
+                try
+                {
+                    string actual;
+                    using (var stream = File.OpenRead(path))
+                        actual = Convert.ToHexString(SHA256.HashData(stream));
+                    if (!checksums.Any(c => c.Length >= 32 && actual.StartsWith(c, StringComparison.OrdinalIgnoreCase)))
+                        continue;
+                    try { File.Delete(path); }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                    {
+                        File.Move(path, path + OldMarker + Environment.ProcessId, true); // in use, deleted at the next start
+                    }
+                    removed.Add(name);
+                    for (string directory = Path.GetDirectoryName(path); directory.Length > AppDirectory.Length && !Directory.EnumerateFileSystemEntries(directory).Any(); directory = Path.GetDirectoryName(directory))
+                        Directory.Delete(directory);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    Warn($"Cannot remove {name}: {e.Message}");
+                }
+            }
+            if (removed.Count > 0)
+            {
+                var programs = removed.Where(f => f.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)).ToList();
+                Info($"{removed.Count} files of earlier releases removed{(programs.Count > 0 ? ", also the programs " + string.Join(", ", programs).Pastel(color1) : "")}.");
             }
         }
 
@@ -579,6 +653,7 @@ namespace consoleutils.update
             Console.WriteLine();
             Console.WriteLine("The release is verified with its SHA-256 checksum. Files that are in use are renamed and replaced; the old copies");
             Console.WriteLine("(name.old-N) are deleted the next time the updater runs. Set GITHUB_TOKEN to raise the API rate limit.");
+            Console.WriteLine("Files of earlier releases that are no longer needed are removed, but only if they are unchanged.");
         }
     }
 }

@@ -17,20 +17,34 @@ public class MIMEHelper
             magic = new Magic(MagicOpenFlags.MAGIC_MIME_ENCODING);
             Console.WriteLine("Encoding:  " + magic.Read(path));
 
-            magic = new Magic(MagicOpenFlags.MAGIC_MIME_TYPE);
+            magic = Open(MagicOpenFlags.MAGIC_MIME_TYPE);
             string mime = magic.Read(path);
     */
+
+    static string database;
+
+    static Magic Open(MagicOpenFlags flags)
+    {
+        if (database == null && OperatingSystem.IsWindows() && EmbeddedFiles.GetPath("magic.mgc") is { } file)
+        {
+            // Windows finds a library that is already loaded by its name
+            foreach (string library in new[] { "libgnurx-0.dll", "libmagic-1.dll" })
+                System.Runtime.InteropServices.NativeLibrary.Load(EmbeddedFiles.GetPath(library));
+            database = file;
+        }
+        return database == null ? new Magic(flags) : new Magic(flags, database);
+    }
 
     public MIMEInfo GetMIMEInfo(string Path)
     {
         MIMEInfo mimeInfo = new MIMEInfo();
-        Magic magic = new HeyRed.Mime.Magic(MagicOpenFlags.MAGIC_NONE);
+        Magic magic = Open(MagicOpenFlags.MAGIC_NONE);
         mimeInfo.Description = magic.Read(Path);
 
-        magic = new Magic(MagicOpenFlags.MAGIC_MIME_ENCODING);
+        magic = Open(MagicOpenFlags.MAGIC_MIME_ENCODING);
         mimeInfo.Encoding = magic.Read(Path);
 
-        magic = new Magic(MagicOpenFlags.MAGIC_MIME_TYPE);
+        magic = Open(MagicOpenFlags.MAGIC_MIME_TYPE);
         string mime = magic.Read(Path);
         mimeInfo.MimeType = magic.Read(Path);
 
@@ -69,12 +83,12 @@ public class MIMEHelper
 
     public static string GetMIMEFlag(string Path, MagicOpenFlags Flag)
     {
-        return (new HeyRed.Mime.Magic(Flag)).Read(Path);
+        return (Open(Flag)).Read(Path);
     }
 
     public static string GetMIMEFlag(FileStream Stream, MagicOpenFlags Flag)
     {
-        return (new HeyRed.Mime.Magic(Flag)).Read(Stream, 1024);
+        return (Open(Flag)).Read(Stream, 1024);
     }
 
 }

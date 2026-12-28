@@ -1,5 +1,4 @@
 ﻿using Pastel;
-using SevenZipExtractor;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -14,8 +13,6 @@ namespace unpack
         static string color1 = "bright-magenta";
         static string color2 = "magenta";
 
-        static ArchiveFile file;
-        static int currentIndex = -1;
         static string fullPath = "";
         static string relativePath = "";
         static int Main(string[] args) => ConsoleHelper.Run(() => { MainCore(args); return 0; });
@@ -36,6 +33,9 @@ namespace unpack
                 { "outdir", "o", CmdCommandTypes.PARAMETER, new CmdParameters() {
                         { CmdParameterTypes.STRING, "." }
                     }, "Output folder" },
+                { "password", "p", CmdCommandTypes.PARAMETER, new CmdParameters() {
+                        { CmdParameterTypes.STRING, null }
+                    }, "Password of an encrypted archive" },
             };
 
             cmd.DefaultParameter = "file";
@@ -48,110 +48,40 @@ namespace unpack
                 ShowHelp();
 
             fullPath = Path.GetFullPath(relativePath);
-            //Console.WriteLine(fullPath);
-            file = new ArchiveFile(fullPath);
-            
             try
             {
+                var archive = new Archive(fullPath, cmd["password"].String);
+                bool verbose = cmd.HasFlag("verbose");
+                if (verbose)
+                    Console.WriteLine($"{"Size",10} {"Packed",10}  Name".Pastel(ColorTheme.DarkText));
+
                 if (cmd.HasVerb("list"))
-                {
-
-                        try
-                        {
-                            var b = file.Entries; // check if archive can be unpacked
-                        }
-                        catch (Exception ex)
-                        {
-                            ConsoleHelper.WriteErrorDog(ex.Message);
-                            Exit(1);
-                        }
-
-                        if (cmd.HasFlag("verbose"))
-                            Console.WriteLine($"{"Size"}\t{"PackedSize"}\t{"Filename"}");
-
-                        foreach (var entry in file.Entries)
-                        {
- 
-                        PrintEntry(entry);
-                        
-                        }
-
-
-                }
+                    foreach (var entry in archive.Entries)
+                        PrintEntry(entry, verbose, string.IsNullOrEmpty(entry.LinkTarget) ? null : "link to " + entry.LinkTarget);
                 else if (cmd.HasVerb("extract"))
-                {
-
-                        file.Extract(cmd["outdir"].String, cmd.HasFlag("overwrite"), HandleEvent);
-
-                    
-                }
+                    archive.Extract(cmd["outdir"].String, cmd.HasFlag("overwrite"), (entry, remark) => PrintEntry(entry, verbose, remark));
             }
-            catch(Exception ex)
+            catch (Exception ex) when (ex is Archive.ArchiveError or IOException or InvalidDataException or UnauthorizedAccessException)
             {
                 ConsoleHelper.WriteErrorDog(ex.Message);
                 Exit(1);
             }
-            file.Dispose();
             Exit(0);
         }
 
-        static void PrintEntry(Entry entry)
+        static void PrintEntry(Archive.Entry entry, bool verbose, string remark)
         {
-            string size = UnitHelper.CalculateHumanReadableSize(entry.Size);
-            string packedsize = UnitHelper.CalculateHumanReadableSize(entry.PackedSize);
-            //string LastWriteTime = entry.LastWriteTime
-            if (!entry.IsFolder)
-            {
-                var extension = GetExtension(entry.FileName);
-                var color = ColorTheme.GetColorByExtension(extension);
+            string[] parts = entry.Name.Split(new[] { '/', '\\' }, StringSplitOptions.RemoveEmptyEntries);
+            string color = entry.IsDirectory ? ColorTheme.Directory : ColorTheme.GetColorByExtension(GetExtension(entry.Name)) ?? "default";
+            string name = string.Join(Path.DirectorySeparatorChar, parts.Select((p, n) => p.Pastel(n == parts.Length - 1 ? color : ColorTheme.Directory)));
+            if (remark != null)
+                name += $" ({remark})".Pastel(ColorTheme.DarkText);
+            if (verbose)
+                name = $"{Size(entry.Size),10} {Size(entry.PackedSize),10}  {name}";
+            Console.WriteLine(name);
 
-                string fName = entry.FileName;
-
-                if (fName == null)
-                    fName = Path.GetFileNameWithoutExtension(fullPath);
-
-                string[] p = fName.Split('\\');
-                List<string> fNameColorParts = new List<string>();
-
-                for (int i = 0; i < p.Length; i++)
-                {
-                    if (i == p.Length - 1)
-                        fNameColorParts.Add(p[i].Pastel(color));
-                    else
-                        fNameColorParts.Add(p[i].Pastel(ColorTheme.Directory));
-                }
-
-                if (cmd.HasFlag("verbose"))
-                    Console.WriteLine($"{size}\t{packedsize}\t\t{string.Join("\\", fNameColorParts)}");
-                else
-                    Console.WriteLine($"{string.Join("\\", fNameColorParts)}");
-            }
-            else // foobar
-            {
-                if (cmd.HasFlag("verbose"))
-                    Console.WriteLine($"{"-     "}\t{"-     "}\t\t{entry.FileName.Pastel(ColorTheme.Directory)}");
-                else
-                    Console.WriteLine($"{entry.FileName.Pastel(ColorTheme.Directory)}");
-
-            }
+            string Size(long? bytes) => entry.IsDirectory || bytes == null ? "-" : UnitHelper.CalculateHumanReadableSize((ulong)bytes.Value);
         }
-
-        static void HandleEvent(object o, ArchiveExtractionProgressEventArgs e)
-        {
-            int index = (int)e.EntryIndex;
-            var entry = file.Entries[index];
-
-            if (currentIndex != index)
-            {
-                currentIndex = index;
-                PrintEntry(entry);
-            }
-            else
-            {
-                // todo percent
-            }
-        }
-
 
         private static string GetExtension(string filename)
         {

@@ -161,6 +161,38 @@ public class WindowsToolTests : ToolRunner
         Assert.False(File.Exists(Path.Combine(target, "a.txt"))); // nothing is written at all
     }
 
+    [Theory]
+    [InlineData("a.tar", "-cf")]
+    [InlineData("a.tar.gz", "-czf")]
+    public void UnpackReadsTar(string name, string option)
+    {
+        Write("a.txt", "content");
+        string archive = Path.Combine(directory, name), target = Path.Combine(directory, "target");
+        using (var tar = System.Diagnostics.Process.Start(Path.Combine(Environment.SystemDirectory, "tar.exe"), new[] { option, archive, "-C", directory, "a.txt" }))
+            tar.WaitForExit();
+        Assert.Equal("a.txt\n", Run("unpack", "list", archive).Output);
+        Assert.Equal(0, Run("unpack", "extract", archive, "-o", target).ExitCode);
+        Assert.Equal("content", File.ReadAllText(Path.Combine(target, "a.txt")));
+    }
+
+    [Fact]
+    public void UnpackReadsCabWithTheTarOfWindows()
+    {
+        string file = Write("a.txt", "content"), archive = Path.Combine(directory, "a.cab"), target = Path.Combine(directory, "target");
+        using (var makecab = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("makecab.exe", new[] { file, archive }) { RedirectStandardOutput = true }))
+        {
+            makecab.StandardOutput.ReadToEnd();
+            makecab.WaitForExit();
+        }
+        Assert.Equal("a.txt\n", Run("unpack", "list", archive).Output);
+        Assert.Equal(0, Run("unpack", "extract", archive, "-o", target).ExitCode);
+        Assert.Equal("content", File.ReadAllText(Path.Combine(target, "a.txt")));
+        // an existing file stays
+        File.WriteAllText(Path.Combine(target, "a.txt"), "mine");
+        Assert.Contains("(exists)", Run("unpack", "extract", archive, "-o", target).Output);
+        Assert.Equal("mine", File.ReadAllText(Path.Combine(target, "a.txt")));
+    }
+
     // ---- download
 
     /// <summary>A server that gives the same answer to every request.</summary>

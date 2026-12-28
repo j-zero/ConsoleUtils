@@ -11,6 +11,8 @@
     <OutputPath>$(MSBuildThisFileDirectory)..\bin\</OutputPath>
     <!-- Debug builds (e.g. dotnet test) must not overwrite the Release files: the assembly version changes with every build -->
     <OutputPath Condition="'$(Configuration)' == 'Debug'">$(MSBuildThisFileDirectory)..\bin\Debug\</OutputPath>
+    <!-- publish/publish.proj builds for win-x64, that must not disturb the normal build -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj/**</DefaultItemExcludes>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
     <Deterministic>false</Deterministic>
@@ -28,6 +30,12 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- Windows-only calls are intended, the projects that need them target net10.0-windows -->
     <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(ForRelease)' == 'true'">
+    <BaseIntermediateOutputPath>$(MSBuildProjectDirectory)/obj/publish/</BaseIntermediateOutputPath>
+    <OutputPath>$(MSBuildThisFileDirectory)publish/obj/bin/</OutputPath>
+    <DebugType>none</DebugType>
   </PropertyGroup>
 
 </Project>

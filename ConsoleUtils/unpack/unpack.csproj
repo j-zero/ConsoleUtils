@@ -13,7 +13,8 @@
   <ItemGroup>
     <ProjectReference Include="..\cross.core\cross.core.csproj" />
     <ProjectReference Include="..\windows.core\windows.core.csproj" />
-    <ProjectReference Include="..\SevenZipExtractor\SevenZipExtractor.csproj" />
+    <PackageReference Include="LTRData.DiscUtils.Udf" />
+    <PackageReference Include="SharpCompress" />
   </ItemGroup>
 
 </Project>

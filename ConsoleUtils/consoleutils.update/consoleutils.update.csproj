@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Description>Update ConsoleUtils from the latest GitHub release</Description>
     <OutputType>Exe</OutputType>
     <AssemblyName>consoleutils.update</AssemblyName>
@@ -11,6 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedFile Include="old-releases.txt" />
     <ProjectReference Include="..\cross.core\cross.core.csproj" />
   </ItemGroup>
 

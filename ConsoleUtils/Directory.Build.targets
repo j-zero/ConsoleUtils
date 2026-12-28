@@ -1,0 +1,50 @@
+﻿<Project>
+
+  <!--
+    <EmbeddedFile Include="path" Name="name" />  packs a file into the exe, read with EmbeddedFiles in cross.core.
+    <UsesLibMagic>true</UsesLibMagic>            does this for libmagic (MIMEHelper).
+  -->
+  <ItemGroup Condition="'$(UsesLibMagic)' == 'true'">
+    <PackageReference Include="Mime" GeneratePathProperty="true" ExcludeAssets="native" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(UsesLibMagic)' == 'true' And '$(PkgMime)' != ''">
+    <EmbeddedFile Include="$(PkgMime)/runtimes/win-x64/native/*" />
+  </ItemGroup>
+
+  <UsingTask TaskName="GZipFile" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Source ParameterType="System.String" Required="true" />
+      <Target ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.IO.Compression" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        Directory.CreateDirectory(Path.GetDirectoryName(Target));
+        using (var source = File.OpenRead(Source))
+        using (var target = File.Create(Target))
+        using (var gzip = new GZipStream(target, CompressionLevel.Optimal))
+            source.CopyTo(gzip);
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="NameEmbeddedFiles" BeforeTargets="PackEmbeddedFiles">
+    <ItemGroup>
+      <EmbeddedFile Condition="'%(EmbeddedFile.Name)' == ''" Name="%(Filename)%(Extension)" />
+      <EmbeddedFile Packed="$(IntermediateOutputPath)files/%(Name).gz" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="PackEmbeddedFiles" BeforeTargets="AssignTargetPaths" Condition="'@(EmbeddedFile)' != ''" Inputs="@(EmbeddedFile)" Outputs="%(Packed)">
+    <GZipFile Source="%(EmbeddedFile.FullPath)" Target="%(EmbeddedFile.Packed)" />
+  </Target>
+
+  <Target Name="AddEmbeddedFiles" AfterTargets="PackEmbeddedFiles" BeforeTargets="AssignTargetPaths" Condition="'@(EmbeddedFile)' != ''">
+    <ItemGroup>
+      <EmbeddedResource Include="%(EmbeddedFile.Packed)" LogicalName="files/%(EmbeddedFile.Name).gz" WithCulture="false" Type="Non-Resx" />
+      <FileWrites Include="%(EmbeddedFile.Packed)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

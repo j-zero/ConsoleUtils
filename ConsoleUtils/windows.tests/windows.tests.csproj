@@ -42,4 +42,15 @@
     <PackageReference Include="xunit.runner.visualstudio" />
   </ItemGroup>
 
+  <!--
+    coffee brings the desktop framework, which contains this library, so it is not copied here. But events runs without that framework.
+  -->
+  <Target Name="CopyEventLog" AfterTargets="Build">
+    <ItemGroup>
+      <EventLogFile Include="..\..\bin\**\System.Diagnostics.EventLog*.dll" />
+    </ItemGroup>
+    <Error Condition="'@(EventLogFile)' == ''" Text="System.Diagnostics.EventLog.dll of events is missing." />
+    <Copy SourceFiles="@(EventLogFile)" DestinationFiles="@(EventLogFile->'$(OutDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+
 </Project>

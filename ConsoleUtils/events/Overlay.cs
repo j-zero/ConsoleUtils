@@ -22,7 +22,7 @@ namespace events
     /// The settings, over the lower part of the screen like the lists of hexe. The events go on above them, and each change
     /// can be seen there at once.
     /// </summary>
-    internal class Overlay
+    internal class Overlay : IScreenView
     {
         class Row
         {
@@ -51,8 +51,7 @@ namespace events
         string message = "";
         bool messageIsError;
 
-        string edit;            // the text while it is typed
-        int editCursor;
+        TextInput edit;         // while a text is typed
 
         List<string> chosen;    // the channels while the list is open
         string search = "";
@@ -133,8 +132,7 @@ namespace events
             }
             else
             {
-                edit = settings.Get(Rows[row].Name);
-                editCursor = edit.Length;
+                edit = new TextInput(settings.Get(Rows[row].Name));
             }
         }
 
@@ -144,22 +142,15 @@ namespace events
             {
                 case ConsoleKey.Escape: edit = null; return;
                 case ConsoleKey.Enter:
-                    string name = Rows[row].Name, text = edit;
+                    string name = Rows[row].Name, text = edit.Text;
                     bool changed = settings.Get(name) != text.Trim();
                     edit = null;
                     settings.Set(name, text);
                     if (changed && name == "query")
                         Attach();
                     return;
-                case ConsoleKey.LeftArrow: editCursor = Math.Max(0, editCursor - 1); return;
-                case ConsoleKey.RightArrow: editCursor = Math.Min(edit.Length, editCursor + 1); return;
-                case ConsoleKey.Home: editCursor = 0; return;
-                case ConsoleKey.End: editCursor = edit.Length; return;
-                case ConsoleKey.Backspace: if (editCursor > 0) edit = edit.Remove(--editCursor, 1); return;
-                case ConsoleKey.Delete: if (editCursor < edit.Length) edit = edit.Remove(editCursor, 1); return;
+                default: edit.Handle(key); return;
             }
-            if (!char.IsControl(key.KeyChar))
-                edit = edit.Insert(editCursor++, key.KeyChar.ToString());
         }
 
         void Attach()
@@ -278,13 +269,7 @@ namespace events
 
             if (current && edit != null)
             {
-                // the part around the cursor
-                int room = Math.Max(1, canvas.Width - ValueColumn - 3), from = Math.Max(0, editCursor - room + 1);
-                string shown = edit.Substring(from) + " ";
-                int cursor = editCursor - from;
-                int end = canvas.Write(ValueColumn + 2, y, shown.Substring(0, cursor), theme.Value, bg);
-                end = canvas.Write(end, y, shown.Substring(cursor, 1), "reverse " + theme.Value, bg);
-                canvas.Write(end, y, shown.Substring(cursor + 1), theme.Value, bg);
+                edit.Draw(canvas, ValueColumn + 2, y, theme.Value, bg);
                 return;
             }
 

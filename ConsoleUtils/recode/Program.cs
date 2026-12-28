@@ -103,7 +103,7 @@ internal static class Program
         // written first, so the message is true
         bool same = output == null && converted.AsSpan().SequenceEqual(data);
         if (!same && !job.DryRun)
-            WriteSafely(output ?? file, converted);
+            SafeFile.Write(output ?? file, converted);
         Console.WriteLine($"{(stdin ? "stdin" : file)}: " + (same
             ? (text.Describe() + ", nothing to do").Pastel(ColorTheme.DarkText)
             : $"{text.Describe().Pastel(ColorTheme.DarkText)} → {description.Pastel(Color2)}{(job.DryRun ? " (not written)".Pastel(ColorTheme.DarkText) : "")}"));
@@ -117,38 +117,6 @@ internal static class Program
         using var memory = new MemoryStream();
         stdin.CopyTo(memory);
         return memory.ToArray();
-    }
-
-    /// <summary>The file is either the old or the new one, never a half of it.</summary>
-    static void WriteSafely(string path, byte[] data)
-    {
-        path = Path.GetFullPath(path);
-        if (!File.Exists(path))
-        {
-            File.WriteAllBytes(path, data);
-            return;
-        }
-        if (File.ResolveLinkTarget(path, true) is { } target) // keep the link
-            path = target.FullName;
-        if (File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly))
-            throw new UnauthorizedAccessException("The file is read-only.");
-
-        string temp = $"{path}.{Guid.NewGuid():N}.tmp";
-        try
-        {
-            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
-            if (!OperatingSystem.IsWindows())
-                options.UnixCreateMode = File.GetUnixFileMode(path);
-            using (var stream = new FileStream(temp, options))
-                stream.Write(data);
-            if (!OperatingSystem.IsWindows())
-                File.SetUnixFileMode(temp, File.GetUnixFileMode(path)); // without the umask
-            File.Replace(temp, path, null, ignoreMetadataErrors: true);
-        }
-        finally
-        {
-            File.Delete(temp);
-        }
     }
 
     /// <summary>The shells of Windows leave wildcards to the programs.</summary>

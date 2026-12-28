@@ -21,7 +21,7 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 | `log` | 🟡 | works, error handling missing, small command set |
 | `google` | 🟡 | works, only Google |
 | `mk`, `path`, `open` | 🟡 | work, take only one path |
-| `gremlins`, `chaos`, `coffee`, `d`, `events`, `file`, `free`, `list`, `hekate`, `subnet`, `rmline`, `recode`, `locks`, `rip`, `kb`, `consoleutils.update` | 🟢 | finished |
+| `gremlins`, `chaos`, `coffee`, `d`, `events`, `file`, `free`, `list`, `hekate`, `subnet`, `rmline`, `recode`, `known`, `locks`, `rip`, `kb`, `consoleutils.update` | 🟢 | finished |
 
 ---
 
@@ -107,6 +107,7 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 | `free` | complete: CPU load is measured over 500 ms (it always showed 0 % before). |
 | `rmline` | complete: `rmline file.ext:LINE [...]` deletes the line(s), keeps encoding/BOM and line endings, replaces the file atomically, exit code 1 on errors. Also accepts `~/` paths and several lines per file. |
 | `recode` | complete: encoding, line ends and byte order mark, guesses old encodings, never writes a file that would lose characters. |
+| `known` | complete: editor for `known_hosts` (search, names, revoke, duplicates, check with `ssh-keyscan`, connect with `ssh`, undo), keys in ssh-agent, commands for scripts. The agent is tested with OpenSSH on Linux, not yet with the pipe of Windows. |
 | `locks` | complete: Restart Manager for files, open handles and current directories for directories, `--kill`. |
 | `consoleutils.update` | rewritten: GitHub API instead of a VERSION download, SHA-256 verification, zip-slip protection, files in use are renamed, rollback on errors, `check` with exit codes for scripts, `--yes`/`--force`. Removes files of earlier releases by their checksums (`FILES.sha256` in the release, `old-releases.txt` for those up to v0.14.0). Tested against a local fake server (success, wrong checksum, zip slip, missing checksum, failure with rollback); not yet against a real release made by the new workflow. |
 
@@ -118,6 +119,6 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 2. ~~"Press any key" from Explorer~~ **done:** `windows.core.ConsoleWindow.PauseIfStartedFromExplorer()` replaces the copies (only if a person can press a key).
 3. ~~Stack traces for bad input~~ **done:** `ConsoleHelper.Run(...)` wraps `Main` in `bits`, `img`, `download`, `certy`, `unpack`, `hash`, `free` and `tulpn`: one readable line and exit code 1. `CONSOLEUTILS_DEBUG=1` shows the complete exception. Tools that handle errors themselves are not wrapped yet.
 4. **Exit codes.** Better, but not checked for every tool.
-5. **Tests.** `cross.core.tests` covers the shared code and the overlay of `events`, and starts `bits`, `chaos`, `consoleutils.update`, `gremlins`, `recode`, `rmline` and `subnet` as programs. `windows.tests` starts `coffee`, `download`, `events`, `file`, `free`, `hash`, `hekate`, `img`, `kb`, `list`, `locks`, `mk`, `rip`, `tulpn` and `unpack` on Windows. `log`, `seek`, `open`, `google`, `path` and `sudo` have none yet.
+5. **Tests.** `cross.core.tests` covers the shared code and the overlays of `events` and `known`, and starts `bits`, `chaos`, `consoleutils.update`, `gremlins`, `known`, `recode`, `rmline` and `subnet` as programs. `windows.tests` starts `coffee`, `download`, `events`, `file`, `free`, `hash`, `hekate`, `img`, `kb`, `list`, `locks`, `mk`, `rip`, `tulpn` and `unpack` on Windows. `log`, `seek`, `open`, `google`, `path` and `sudo` have none yet.
 6. **Tool-specific copies** of shared code: `rip` (own `FileAndDirectoryFilter`).
 7. **Measuring colored text.** Use `AnsiText` from `cross.core` (`VisibleLength`, `PadRightVisible`, `TruncateVisible`, `Strip`) instead of `string.Length`/`PadRight` on strings that went through `.Pastel()`. `list`, `unpack` and `tulpn` still pad before coloring and could use it.

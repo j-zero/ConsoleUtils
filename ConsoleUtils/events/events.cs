@@ -179,7 +179,7 @@ namespace events
             lock (gate) overlayOpen = true;
             try
             {
-                OverlayScreen.Run(new Overlay(settings, this, Settings.ConfigPath), gate);
+                FullScreen.Run(new Overlay(settings, this, Settings.ConfigPath), gate);
             }
             finally
             {

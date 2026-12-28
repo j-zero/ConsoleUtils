@@ -36,7 +36,7 @@ The solution is organised in the solution folders *Libraries*, *Tools* and *Prot
 | `consoleutils.update` | self-updater: checks the latest GitHub release, verifies its SHA-256, replaces files in use, rolls back on errors | win | cross | 470 |
 | `d` | date/time overview: week, day of year, UTC, Unix time, Swatch beats, calendar | any | cross | 77 |
 | `download` | download a URL, optionally show headers | win | cross, win | 328 |
-| `events` | read / export the Windows Event Log (XML, append) | win | cross, win | 1059 |
+| `events` | read / export the Windows Event Log (XML, append) | win | cross, win | 888 |
 | `file` | identify file type: magic description, MIME type, encoding | win | cross, win | 105 |
 | `free` | CPU, RAM and drive usage | win | cross, win | 169 |
 | `google` | web search from the command line | any | – | 82 |
@@ -45,13 +45,14 @@ The solution is organised in the solution folders *Libraries*, *Tools* and *Prot
 | `hekate` | Windows Credential Manager utility | win | cross, win | 661 |
 | `img` | render an image in the console | win | cross | 150 |
 | `kb` | console clipboard tool (text, html, rtf, csv, images, files, raw formats) | win | cross | 1057 |
+| `known` | editor for `known_hosts` with a view of ssh-agent | any | cross | 1402 |
 | `list` | `ls`-like file listing with owner, attributes, git state, MIME info, ADS | win | cross, win | 1028 |
 | `locks` | show the programs that use a file or directory, and end them | win | cross | 467 |
 | `log` | note taking / log book in `Documents\LogNote` | win | cross, win | 472 |
 | `mk` | `touch` – create files | any | – | 83 |
 | `open` | open a file/folder/URL with the default application | win | – | 151 |
 | `path` | print the full path and copy it to the clipboard | win | – | 86 |
-| `recode` | convert encoding and line ends of text files | any | cross | 383 |
+| `recode` | convert encoding and line ends of text files | any | cross | 351 |
 | `rip` | move files to the recycle bin instead of deleting them (wildcards, exit code) | win | – | 330 |
 | `rmline` | delete a line from a file: `rmline file.ext:LINE` | any | – | 168 |
 | `seek` | search files with Windows Search | win | cross, win | 168 |
@@ -64,7 +65,7 @@ The solution is organised in the solution folders *Libraries*, *Tools* and *Prot
 
 | Library | Purpose | Platform | LOC |
 |---|---|---|---:|
-| `cross.core` | command line parser, console helpers and colors (Pastel), `AnsiText` (measure/pad/truncate colored strings), console helpers (`Width`, `IsInteractive`, `Run` error frame), hashes/CRC (`Crc32/64`, `Elf32`), MIME detection, `ReadLine`, file type definitions, encoding/convert/string/unit helpers, `Git` (reads repositories without git) | any | 5966 |
+| `cross.core` | command line parser, console helpers and colors (Pastel), `AnsiText` (measure/pad/truncate colored strings), console helpers (`Width`, `IsInteractive`, `Run` error frame), hashes/CRC (`Crc32/64`, `Elf32`), MIME detection, `ReadLine`, file type definitions, encoding/convert/string/unit helpers, `Git` (reads repositories without git), full screen (`Canvas`, `FullScreen`, `ScreenTheme`, `TextInput`), `SafeFile` (replaces a file safely) | any | 6241 |
 | `windows.core` | file system entries with owner/ACL/links/ADS (`FilesystemEntryInfo`), wildcard file filter, network shares, NTFS data streams, parent process, `ConsoleWindow` (started from Explorer?), `PathHelper`, Windows helpers | win | 2162 |
 
 `windows.core` references `cross.core`; tools that reference `windows.core` get `cross.core` through it, but list both explicitly.

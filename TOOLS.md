@@ -7,7 +7,7 @@ Most tools show all options with `--help`. How finished they are is in [STATUS.m
 
 **Files:** [chaos](#chaos) · [file](#file) · [gremlins](#gremlins) · [hash](#hash) · [hexe](https://github.com/j-zero/hexe) · [img](#img) · [list](#list) · [locks](#locks) · [mk](#mk) · [open](#open) · [path](#path) · [recode](#recode) · [rip](#rip) · [rmline](#rmline) · [seek](#seek) · [unpack](#unpack)
 **Clipboard and notes:** [kb](#kb) · [log](#log)
-**Network:** [certy](#certy) · [download](#download) · [google](#google) · [subnet](#subnet) · [tulpn](#tulpn)
+**Network:** [certy](#certy) · [download](#download) · [google](#google) · [known](#known) · [subnet](#subnet) · [tulpn](#tulpn)
 **System:** [coffee](#coffee) · [events](#events) · [free](#free) · [hekate](#hekate) · [sudo](#sudo)
 **Numbers and dates:** [bits](#bits) · [d](#d)
 **Others:** [consoleutils.update](#consoleutilsupdate)
@@ -326,6 +326,40 @@ The clipboard for the console. *Platform: Windows*
 | `clear` | empty the clipboard |
 
 `-f` overwrites files, `-q` shows no messages. `kb help` lists everything. The old form `kb force <command>` still works.
+
+## known
+
+Editor for the servers in `~/.ssh/known_hosts`, with a view of the keys in ssh-agent. *Platform: any*
+
+    known                             # the editor
+    known list example.com            # also finds hidden (hashed) names, if the name is complete
+    known list --names                # only the names, for scripts
+    known check example.com host:2222 # does the server still have the same key?
+    known remove example.com
+    known agent                       # the keys in ssh-agent
+
+| Key in the editor | Meaning |
+|---|---|
+| `/` | search for a name, fingerprint, key type or comment |
+| `Enter` | connect with `ssh`; type `user@` in front of the name if you need another user. Afterwards you are back in the list |
+| `E` | change the names of the entry; a hidden name has to be typed once |
+| `Del` or `D` | delete the entry |
+| `R` | revoke the key (`@revoked`), so ssh never accepts it, or allow it again |
+| `K` | ask the server for its keys with `ssh-keyscan` and compare them |
+| `X`, `C` | show only entries with a problem, remove the duplicates |
+| `A` | keys in ssh-agent and in `~/.ssh`: `Enter` adds or removes one, `ssh-add` asks for its passphrase |
+| `U`, `S` | undo, save |
+| `Esc` | back, end |
+
+Problems are duplicates, several keys of the same type for a host, DSA keys, RSA keys below 2048 bits and lines that ssh cannot read.
+
+Nothing is written before you save. Comments and lines it does not know stay as they are, also what `ssh` has added in the meantime. The old file is kept as `known_hosts.old`.
+A changed key is only accepted after a question: it can also mean that somebody pretends to be the server. `ssh-keyscan` cannot tell the difference, so compare the fingerprint with the administrator. Revoked keys are never accepted.
+
+On Windows the service of ssh-agent is off by default. Start it as administrator with `Set-Service ssh-agent -StartupType Automatic; Start-Service ssh-agent`.
+
+`-f`, `--file` uses another file, `--theme terminal` the colors of your console. Exit code of `check`: 0 the same, 10 changed or revoked, 11 not in the file, 1 error.
+The [PowerShell helpers](powershell/README.md) use `known` to complete host names.
 
 ## list
 

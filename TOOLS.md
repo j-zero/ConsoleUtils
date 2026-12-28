@@ -5,7 +5,7 @@ Most tools show all options with `--help`. How finished they are is in [STATUS.m
 
 **Platform:** *any* also builds and runs on Linux and macOS, *Windows* needs Windows.
 
-**Files:** [chaos](#chaos) · [file](#file) · [gremlins](#gremlins) · [hash](#hash) · [hexe](https://github.com/j-zero/hexe) · [img](#img) · [list](#list) · [mk](#mk) · [open](#open) · [path](#path) · [rip](#rip) · [rmline](#rmline) · [seek](#seek) · [unpack](#unpack)
+**Files:** [chaos](#chaos) · [file](#file) · [gremlins](#gremlins) · [hash](#hash) · [hexe](https://github.com/j-zero/hexe) · [img](#img) · [list](#list) · [locks](#locks) · [mk](#mk) · [open](#open) · [path](#path) · [recode](#recode) · [rip](#rip) · [rmline](#rmline) · [seek](#seek) · [unpack](#unpack)
 **Clipboard and notes:** [kb](#kb) · [log](#log)
 **Network:** [certy](#certy) · [download](#download) · [google](#google) · [subnet](#subnet) · [tulpn](#tulpn)
 **System:** [coffee](#coffee) · [events](#events) · [free](#free) · [hekate](#hekate) · [sudo](#sudo)
@@ -364,6 +364,19 @@ Attributes: `d` directory, `l` link, `a` archive, `r` read-only, `W` no permissi
 `list -l --git` shows two letters: the first is what was added for the next commit, the second what changed since. `N` new, `M` modified,
 `D` deleted, `T` other type, `I` ignored, `U` conflict. A directory shows the state of its content. git does not have to be installed.
 
+## locks
+
+Shows which programs use a file, or a directory and anything in it, so that it cannot be deleted or renamed. *Platform: Windows*
+
+    locks report.docx
+    locks C:\projects\old
+    locks --kill C:\projects\old
+
+It names the files, open directories and programs whose current directory is there. `-k`, `--kill` ends these programs and asks for each one, `-y`, `--yes` does not ask.
+The shell it was started from, services and programs of Windows are never ended. Some programs of other users only show up with administrator rights (`sudo locks ...`).
+
+Exit code: 0 nothing uses it, 10 it is used, 1 error.
+
 ## log
 
 Takes notes, sorted by topics. They are saved in `Documents\LogNote`. *Platform: Windows*
@@ -402,6 +415,28 @@ Opens a file, a directory or a URL with the default application, without an argu
 Prints the full path of a file, or of the current directory, and copies it to the clipboard. *Platform: Windows*
 
     path [file]
+
+## recode
+
+Converts the encoding and the line ends of text files. *Platform: any*
+
+    recode *.txt                      # only show what they have
+    recode --to utf8 --lf *.txt
+    recode --from 850 --to utf8 old.txt -o new.txt
+    type old.txt | recode --to utf8 > new.txt
+
+| Option | Meaning |
+|---|---|
+| `-t`, `--to <encoding>` | utf8, utf8bom, utf16, utf16be, utf32, latin1, ascii, a name like windows-1252 or the number of a code page |
+| `-f`, `--from <encoding>` | encoding of the files, recognized if missing |
+| `-L`, `--lf` / `-W`, `--crlf` | line ends |
+| `--bom` / `--no-bom` | with or without byte order mark |
+| `-o`, `--output <file>` | write into another file, `-` for stdout |
+| `-n`, `--dry-run` | only show what would change |
+| `--replace` | write `?` for characters that the new encoding does not have, instead of an error |
+
+Files are changed in place, but only completely: with invalid bytes, characters that the new encoding does not have, or no text at all, a file stays as it is.
+Old 8-bit encodings can only be guessed. Then a piece of the text is shown, so you can see if the guess is right.
 
 ## rip
 

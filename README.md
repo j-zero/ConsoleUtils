@@ -71,10 +71,12 @@ A release is made from `main` with a tag. The GitHub workflow builds, tests and 
 | [`img`](TOOLS.md#img) | show an image in the console |
 | [`kb`](TOOLS.md#kb) | clipboard for the console: text, html, rtf, csv, images, files, raw formats |
 | [`list`](TOOLS.md#list) | `ls`-like file listing |
+| [`locks`](TOOLS.md#locks) | show which programs use a file or directory |
 | [`log`](TOOLS.md#log) | note taking / log book |
 | [`mk`](TOOLS.md#mk) | create files (`touch`) |
 | [`open`](TOOLS.md#open) | open a file/folder/URL with the default application |
 | [`path`](TOOLS.md#path) | print the full path and copy it to the clipboard |
+| [`recode`](TOOLS.md#recode) | convert encoding and line ends of text files |
 | [`rip`](TOOLS.md#rip) | put files in the recycle bin instead of deleting them |
 | [`rmline`](TOOLS.md#rmline) | delete a line from a file: `rmline file.ext:LINE` |
 | [`seek`](TOOLS.md#seek) | search files with Windows Search |

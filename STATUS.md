@@ -22,7 +22,7 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 | `google` | 🟡 | works, only Google |
 | `mk`, `path`, `open` | 🟡 | work, take only one path |
 | `events` | 🟡 | works, some parts experimental |
-| `gremlins`, `chaos`, `coffee`, `d`, `file`, `free`, `list`, `hekate`, `subnet`, `rmline`, `rip`, `kb`, `consoleutils.update` | 🟢 | finished |
+| `gremlins`, `chaos`, `coffee`, `d`, `file`, `free`, `list`, `hekate`, `subnet`, `rmline`, `recode`, `locks`, `rip`, `kb`, `consoleutils.update` | 🟢 | finished |
 
 ---
 
@@ -111,6 +111,8 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 | `rip` | complete: every argument and wildcard is expanded once (the old loop moved the first file N times), each file is reported, the exit code is 1 if something was not found or could not be moved, `-q` for no output. |
 | `free` | complete: CPU load is measured over 500 ms (it always showed 0 % before). |
 | `rmline` | complete: `rmline file.ext:LINE [...]` deletes the line(s), keeps encoding/BOM and line endings, replaces the file atomically, exit code 1 on errors. Also accepts `~/` paths and several lines per file. |
+| `recode` | complete: encoding, line ends and byte order mark, guesses old encodings, never writes a file that would lose characters. |
+| `locks` | complete: Restart Manager for files, open handles and current directories for directories, `--kill`. |
 | `consoleutils.update` | rewritten: GitHub API instead of a VERSION download, SHA-256 verification, zip-slip protection, files in use are renamed, rollback on errors, `check` with exit codes for scripts, `--yes`/`--force`. Removes files of earlier releases by their checksums (`FILES.sha256` in the release, `old-releases.txt` for those up to v0.14.0). Tested against a local fake server (success, wrong checksum, zip slip, missing checksum, failure with rollback); not yet against a real release made by the new workflow. |
 
 ---
@@ -121,6 +123,6 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 2. ~~"Press any key" from Explorer~~ **done:** `windows.core.ConsoleWindow.PauseIfStartedFromExplorer()` replaces the copies (only if a person can press a key).
 3. ~~Stack traces for bad input~~ **done:** `ConsoleHelper.Run(...)` wraps `Main` in `bits`, `img`, `download`, `certy`, `unpack`, `hash`, `free` and `tulpn`: one readable line and exit code 1. `CONSOLEUTILS_DEBUG=1` shows the complete exception. Tools that handle errors themselves are not wrapped yet.
 4. **Exit codes.** Better, but not checked for every tool.
-5. **Tests.** `cross.core.tests` covers the shared code and starts `bits`, `chaos`, `consoleutils.update`, `gremlins`, `rmline` and `subnet` as programs. `windows.tests` starts `coffee`, `download`, `file`, `free`, `hash`, `hekate`, `img`, `kb`, `list`, `mk`, `rip`, `tulpn` and `unpack` on Windows. `events`, `log`, `seek`, `open`, `google`, `path` and `sudo` have none yet.
+5. **Tests.** `cross.core.tests` covers the shared code and starts `bits`, `chaos`, `consoleutils.update`, `gremlins`, `recode`, `rmline` and `subnet` as programs. `windows.tests` starts `coffee`, `download`, `file`, `free`, `hash`, `hekate`, `img`, `kb`, `list`, `locks`, `mk`, `rip`, `tulpn` and `unpack` on Windows. `events`, `log`, `seek`, `open`, `google`, `path` and `sudo` have none yet.
 6. **Tool-specific copies** of shared code: `rip` (own `FileAndDirectoryFilter`), `events` (`EventColors` palette, own `Loader`).
 7. **Measuring colored text.** Use `AnsiText` from `cross.core` (`VisibleLength`, `PadRightVisible`, `TruncateVisible`, `Strip`) instead of `string.Length`/`PadRight` on strings that went through `.Pastel()`. `list`, `unpack` and `tulpn` still pad before coloring and could use it.

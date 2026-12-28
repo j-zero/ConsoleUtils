@@ -60,7 +60,7 @@ A release is made from `main` with a tag. The GitHub workflow builds, tests and 
 | [`consoleutils.update`](TOOLS.md#consoleutilsupdate) | update ConsoleUtils from the latest GitHub release |
 | [`d`](TOOLS.md#d) | date, time, week number, Unix time and a calendar |
 | [`download`](TOOLS.md#download) | download a URL, optionally show headers |
-| [`events`](TOOLS.md#events) | read and export the Windows Event Log |
+| [`events`](TOOLS.md#events) | watch the Windows Event Log live and write it into a file |
 | [`file`](TOOLS.md#file) | identify file types (magic, MIME type, encoding) |
 | [`free`](TOOLS.md#free) | CPU, RAM and drive usage |
 | [`google`](TOOLS.md#google) | google from the command line |
@@ -87,7 +87,7 @@ A release is made from `main` with a tag. The GitHub workflow builds, tests and 
 
 ### Colors
 
-The tools use the 16 colors of the terminal, so they look like the color theme of your console. Files and pipes get no colors.
+The tools use the 16 colors of the terminal, so they look like the color theme of your console. Only `events` starts with Monokai like `hexe`, `--theme terminal` changes that. Files and pipes get no colors.
 `NO_COLOR=1` switches colors off, `FORCE_COLOR=1` switches them on for pipes, too.
 
 ## License

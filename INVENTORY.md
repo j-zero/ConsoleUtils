@@ -36,7 +36,7 @@ The solution is organised in the solution folders *Libraries*, *Tools* and *Prot
 | `consoleutils.update` | self-updater: checks the latest GitHub release, verifies its SHA-256, replaces files in use, rolls back on errors | win | cross | 470 |
 | `d` | date/time overview: week, day of year, UTC, Unix time, Swatch beats, calendar | any | cross | 77 |
 | `download` | download a URL, optionally show headers | win | cross, win | 328 |
-| `events` | read / export the Windows Event Log (XML, append) | win | cross, win | 620 |
+| `events` | read / export the Windows Event Log (XML, append) | win | cross, win | 1059 |
 | `file` | identify file type: magic description, MIME type, encoding | win | cross, win | 105 |
 | `free` | CPU, RAM and drive usage | win | cross, win | 169 |
 | `google` | web search from the command line | any | – | 82 |

@@ -201,12 +201,20 @@ Shows the events of the Windows Event Log as they arrive, and writes them into a
 | `-c`, `--channel <name> [...]` | channels, all if missing |
 | `-l`, `--level <0-5>` | 1 critical, 2 error, 3 warning, 4 info, 5 verbose (default) |
 | `-q`, `--query <xpath>` | own query |
+| `-F`, `--filter <words>` | only events that contain these words, `-word` must not be there |
+| `--view <full\|line>` | the whole text, or one line for each event |
+| `--theme <monokai\|terminal>` | the colors of hexe (default), or those of your console |
 | `-f`, `--file <file>` | log file, a temporary file if missing |
 | `-a`, `--append` / `-o`, `--overwrite` | append, or overwrite without asking |
-| `-x`, `--xml` | save XML |
+| `-x`, `--xml` / `-C`, `--colored-log` | save XML, or text with colors |
 | `-L`, `--disable-logging` | no log file |
+| `--no-rc` | do not read `~/.eventsrc` |
 
-Keys: `0` to `5` change the level, `P` pauses, `F` switches the log file on and off, Space prints a line.
+Keys: `O` or F2 opens the settings, `0` to `5` change the level, `P` pauses, `F` switches the log file on and off, `C` clears the screen, Space prints a line.
+
+The settings lie over the lower part of the screen while the events go on above them, and each change can be seen there at once:
+level, channels (with a search), filter, query, view, log file and its format, colors. `S` saves them in `~/.eventsrc` (or `$EVENTSRC`) for the next start.
+Options of the command line win over this file.
 
 ## file
 

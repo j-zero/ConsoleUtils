@@ -21,8 +21,7 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 | `log` | 🟡 | works, error handling missing, small command set |
 | `google` | 🟡 | works, only Google |
 | `mk`, `path`, `open` | 🟡 | work, take only one path |
-| `events` | 🟡 | works, some parts experimental |
-| `gremlins`, `chaos`, `coffee`, `d`, `file`, `free`, `list`, `hekate`, `subnet`, `rmline`, `recode`, `locks`, `rip`, `kb`, `consoleutils.update` | 🟢 | finished |
+| `gremlins`, `chaos`, `coffee`, `d`, `events`, `file`, `free`, `list`, `hekate`, `subnet`, `rmline`, `recode`, `locks`, `rip`, `kb`, `consoleutils.update` | 🟢 | finished |
 
 ---
 
@@ -88,11 +87,6 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 * `path` used to crash with an `ArgumentNullException` for a path that does not exist (empty clipboard text); it now prints `Not found:` and exits with code 1.
 * **To do:** accept several paths. `mk` should also support `-d` for directories and `-t` for a timestamp.
 
-### `events`
-* Reads/exports the Windows event log live, with XML output and logging into a file.
-* **Rough edges:** `--colored-log` is marked experimental; `Console_CancelKeyPress` still has a commented-out `NotImplementedException`; tool-specific palette `EventColors`.
-* **To do:** finish or drop the colored log.
-
 ---
 
 ## 🟢 Finished (only polish)
@@ -100,6 +94,7 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 | Tool | Notes |
 |---|---|
 | `gremlins` | complete. `Exit()` (pause when started from Explorer) is commented out with a `Todo Windows/Linux`. |
+| `events` | complete: live view with levels, channels, filter and query, settings in an overlay and in `~/.eventsrc`, log file as text, colored or XML. |
 | `chaos` | complete (shuffle, sort, uniq, count, case, encoding). |
 | `coffee` | complete (keep awake, optional command, always-on-top). |
 | `d` | complete, tiny. Date/time/calendar overview. |
@@ -123,6 +118,6 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 2. ~~"Press any key" from Explorer~~ **done:** `windows.core.ConsoleWindow.PauseIfStartedFromExplorer()` replaces the copies (only if a person can press a key).
 3. ~~Stack traces for bad input~~ **done:** `ConsoleHelper.Run(...)` wraps `Main` in `bits`, `img`, `download`, `certy`, `unpack`, `hash`, `free` and `tulpn`: one readable line and exit code 1. `CONSOLEUTILS_DEBUG=1` shows the complete exception. Tools that handle errors themselves are not wrapped yet.
 4. **Exit codes.** Better, but not checked for every tool.
-5. **Tests.** `cross.core.tests` covers the shared code and starts `bits`, `chaos`, `consoleutils.update`, `gremlins`, `recode`, `rmline` and `subnet` as programs. `windows.tests` starts `coffee`, `download`, `file`, `free`, `hash`, `hekate`, `img`, `kb`, `list`, `locks`, `mk`, `rip`, `tulpn` and `unpack` on Windows. `events`, `log`, `seek`, `open`, `google`, `path` and `sudo` have none yet.
-6. **Tool-specific copies** of shared code: `rip` (own `FileAndDirectoryFilter`), `events` (`EventColors` palette, own `Loader`).
+5. **Tests.** `cross.core.tests` covers the shared code and the overlay of `events`, and starts `bits`, `chaos`, `consoleutils.update`, `gremlins`, `recode`, `rmline` and `subnet` as programs. `windows.tests` starts `coffee`, `download`, `events`, `file`, `free`, `hash`, `hekate`, `img`, `kb`, `list`, `locks`, `mk`, `rip`, `tulpn` and `unpack` on Windows. `log`, `seek`, `open`, `google`, `path` and `sudo` have none yet.
+6. **Tool-specific copies** of shared code: `rip` (own `FileAndDirectoryFilter`).
 7. **Measuring colored text.** Use `AnsiText` from `cross.core` (`VisibleLength`, `PadRightVisible`, `TruncateVisible`, `Strip`) instead of `string.Length`/`PadRight` on strings that went through `.Pastel()`. `list`, `unpack` and `tulpn` still pad before coloring and could use it.

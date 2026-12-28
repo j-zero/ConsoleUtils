@@ -1,544 +1,347 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics.Eventing.Reader;
-using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Net.NetworkInformation;
-using System.Reflection;
-using System.Security.Cryptography;
+using System.Security.Principal;
+using System.Text;
+using System.Threading;
 using Pastel;
 
 namespace events
 {
-    public class events
+    /// <summary>Shows the events of Windows as they arrive and writes them into a log file.</summary>
+    internal sealed class Program : IOverlayHost
     {
-        static bool ask_to_close = false;
-        static string color1 = "red";
-        static string color2 = "bright-red";
-        static bool DEBUG = false;
+        const int MaxRecent = 1000;
         static CmdParser cmd;
-        static string full_log_path = null;
-        static long current_log_level = 5;
-        static bool log_enabled = true;
-        static bool running = false;
 
-        static int all_logs_counter = 0;
-        static int attached_logs_counter = 0;
+        readonly Settings settings = new Settings();
+        // Each channel reports its events in a thread of its own. This is held for everything that is shown, written or remembered.
+        readonly object gate = new object();
+        readonly List<EventItem> recent = new List<EventItem>();
+        readonly List<Action> waiting = new List<Action>();     // what is printed after the overlay is closed
+        readonly List<EventLogWatcher> watchers = new List<EventLogWatcher>();
+        readonly EventLogSession session = new EventLogSession();
+        readonly string host = System.Net.Dns.GetHostName();
+        string[] channels = Array.Empty<string>();
+        bool overlayOpen;
+        volatile bool paused = true;    // until all channels are attached
 
-        static void ShowVersion()
+        public IReadOnlyList<EventItem> Recent => recent;
+        public IReadOnlyList<string> Channels => channels;
+        public int Attached => watchers.Count;
+        public string LogPath { get; private set; }
+        public bool Paused { get => paused; set => paused = value; }
+
+        static int Main(string[] args) => ConsoleHelper.Run(() => new Program().Run(args));
+
+        int Run(string[] args)
         {
-            var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-            string version_string = ("" + ver.Major + "." + ver.Minor + "").PadLeft(7);
-
-            Console.WriteLine(@"███████ ██    ██ ███████ ███    ██ ████████ ███████".Pastel("red"));
-            Console.WriteLine(@"██      ██    ██ ██      ████   ██    ██    ██      ".Pastel("red"));
-            Console.WriteLine(@"█████   ██    ██ █████   ██ ██  ██    ██    ███████ ".Pastel("bright-red"));
-            Console.WriteLine(@"██       ██  ██  ██      ██  ██ ██    ██         ██ ".Pastel("yellow"));
-            Console.WriteLine((@"███████   ████   ███████ ██   ████    ██    " + (version_string).PastelBg("yellow").Pastel("red")).Pastel("yellow")); //███████ " + version_string).PastelBg("yellow"));
-            Console.WriteLine("Part of " + GetURL());
-
-
-        }
-
-        public static void MainCore(string[] args)
-        {
-            //Console.Error.WriteLine("Hi!");
-            Console.CancelKeyPress += Console_CancelKeyPress;
-
             cmd = new CmdParser(args)
             {
                 { "help", "h", CmdCommandTypes.FLAG, "Show this help." },
                 { "xml", "x", CmdCommandTypes.FLAG, "Save XML." },
                 { "append", "a", CmdCommandTypes.FLAG, "Append to Logfile" },
                 { "overwrite", "o", CmdCommandTypes.FLAG, "Do not ask for overwriting files." },
-                { "colored-log", "C", CmdCommandTypes.FLAG, "Colored log file (experimental)" },
-
-                { "query", "q", CmdCommandTypes.PARAMETER, new CmdParameters() {
-                        { CmdParameterTypes.STRING, null }
-                    }, $"Custom query (e.g. \"{"*[System[(EventID='15')]]".Pastel(color2)}\"" },
-                { "level", "l", CmdCommandTypes.PARAMETER,
-                    new CmdParameters() {
-                        { CmdParameterTypes.INT, 5},
-                    },
-                    "LogLevel 0-5 (Default: 5), 0 = LogAlways, 1 = Critical, 2 = Error, 3 = Warning, 4 = Info, 5 = Verbose"
-                },
-                { "channel", "c", CmdCommandTypes.MULTIPE_PARAMETER, new CmdParameters() {
-                        { CmdParameterTypes.STRING, null }
-                    }, $"Channel(s) to open (Default: All; E.g: \"{"Application".Pastel(color2)}\", \"{"System".Pastel(color2)}\", \"{"Security".Pastel(color2)}\")" },
-                { "file", "f", CmdCommandTypes.PARAMETER, new CmdParameters() {
-                        { CmdParameterTypes.STRING, GetTempLogFile() }
-                    }, "File to write the log into (Default: a new file in the temp directory)" },
-
-                { "disable-logging", "L", CmdCommandTypes.FLAG, "Disable logging into file" }
+                { "colored-log", "C", CmdCommandTypes.FLAG, "Colored log file" },
+                { "query", "q", CmdCommandTypes.PARAMETER, new CmdParameters() { { CmdParameterTypes.STRING, null } }, "Custom query (e.g. \"*[System[(EventID='15')]]\")" },
+                { "level", "l", CmdCommandTypes.PARAMETER, new CmdParameters() { { CmdParameterTypes.INT, 5 } },
+                    "LogLevel 0-5 (Default: 5), 0 = LogAlways, 1 = Critical, 2 = Error, 3 = Warning, 4 = Info, 5 = Verbose" },
+                { "channel", "c", CmdCommandTypes.MULTIPE_PARAMETER, new CmdParameters() { { CmdParameterTypes.STRING, null } },
+                    "Channel(s) to open (Default: All; E.g: \"Application\", \"System\", \"Security\")" },
+                { "filter", "F", CmdCommandTypes.PARAMETER, new CmdParameters() { { CmdParameterTypes.STRING, null } },
+                    "Only events that contain these words, a word with a minus in front must not be there (e.g. \"service -update\")" },
+                { "view", "", CmdCommandTypes.PARAMETER, new CmdParameters() { { CmdParameterTypes.STRING, null } }, "full (default) or line, one line for each event" },
+                { "theme", "", CmdCommandTypes.PARAMETER, new CmdParameters() { { CmdParameterTypes.STRING, null } }, "monokai (default) or terminal, the colors of your console" },
+                { "file", "f", CmdCommandTypes.PARAMETER, new CmdParameters() { { CmdParameterTypes.STRING, null } }, "File to write the log into (Default: a new file in the temp directory)" },
+                { "disable-logging", "L", CmdCommandTypes.FLAG, "Disable logging into file" },
+                { "no-rc", "", CmdCommandTypes.FLAG, "Do not read ~/.eventsrc" }
             };
-
             cmd.DefaultParameter = "channel";
             cmd.Parse();
-
             if (cmd.HasFlag("help"))
-                ShowHelp();
-
-            log_enabled = !cmd.HasFlag("disable-logging");
-
-            current_log_level = cmd["level"].Int;
-
-            if (args is null) throw new ArgumentNullException(nameof(args));
-
-            var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-            string version_string = ("" + ver.Major + "." + ver.Minor + "." + ver.Revision).PadLeft(7);
-
-            WriteLine(("E".Pastel("red") +"V".Pastel("red") + "E".Pastel("bright-red") + "N".Pastel("yellow") + "T".Pastel("yellow") + "S".Pastel("yellow") + " " + version_string.Pastel("yellow") + " is part of " + GetURL()));
-            
-
-            WriteLine(($"Keys: " 
-                + $"{(" 0..5".Pastel(color1) + " log level ".Pastel(EventColors.black)).PastelBg("white")} "
-                + $"{(" P".Pastel(color1) + " pause ".Pastel(EventColors.black)).PastelBg("white")} "
-                + $"{(" F".Pastel(color1) + " toggle > file ".Pastel(EventColors.black)).PastelBg("white")} "
-                + $"{(" SPC".Pastel(color1) + " print line ".Pastel(EventColors.black)).PastelBg("white")} "));
-
-
-            if (!cmd.HasFlag("disable-logging") && cmd["file"].StringIsNotNull)
             {
-                var filePath = cmd["file"].String;
-                full_log_path = Path.GetFullPath(filePath);
-                if(!File.Exists(full_log_path))
-                    File.Create(full_log_path).Dispose(); // an open file could not be written to
-
-                else
-                {
-                    if (!cmd.HasFlag("overwrite") && !cmd.HasFlag("append"))
-                    {
-                        if (Confirm($"File \"{full_log_path}\" already exists, would you like to overwrite it?", ConfirmDefault.No))
-                            TruncateLogFile();
-                        else
-                            Environment.Exit(0);
-                    }
-                    else if (cmd.HasFlag("overwrite"))
-                    {
-                        TruncateLogFile();
-                    }
-                    
-
-                    
-                }
-                WriteErrorLine("[" + "!".Pastel(EventColors.purple) + "] " + $"Logging to \"{filePath}\"");
+                ShowHelp();
+                return 0;
             }
-            
-            WriteError("[" + "!".Pastel(EventColors.purple) + "] " + $"Attaching to eventlog channels ... ");
-            //Console.Error.Write("Getting logs  ... ");
-            LoadEventLogs(cmd["channel"].Strings, cmd["query"].String);
-            WriteErrorLine($"{attached_logs_counter}/{all_logs_counter} attached.");
-            WriteErrorLine("[" + "!".Pastel(EventColors.purple) + "] " + $"Logging started: {DateTime.Now.ToString("yyyy-MM-dd HH\\:mm\\:ss.fff", CultureInfo.InvariantCulture).Pastel(EventColors.cyan)}\n");
 
-            running = true;
+            Console.OutputEncoding = new UTF8Encoding(false);
+            if (!cmd.HasFlag("no-rc"))
+                settings.Load(Settings.ConfigPath, ConsoleHelper.WriteError);
+            ReadOptions();
+
+            var theme = settings.Theme;
+            string version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
+            Console.WriteLine(string.Concat("EVENTS".Select((c, i) => c.ToString().Pastel(theme.Banner[i]))) + $" {version} is part of ConsoleUtils (https://github.com/j-zero/ConsoleUtils)".Pastel(theme.Dim));
+            Console.WriteLine(string.Join("  ", new[] { ("O", "settings"), ("0-5", "level"), ("P", "pause"), ("F", "log file on/off"), ("C", "clear"), ("Space", "print line"), ("Ctrl+C", "end") }
+                .Select(k => k.Item1.Pastel(theme.Key) + " " + k.Item2.Pastel(theme.Dim))));
+
+            if (!PrepareLogFile())
+                return 0;
+            channels = session.GetLogNames().OrderBy(c => c, StringComparer.OrdinalIgnoreCase).ToArray();
+            foreach (string name in settings.Channels)
+                if (!channels.Contains(name, StringComparer.OrdinalIgnoreCase))
+                    throw new ArgumentException($"Can't find channel \"{name}\"");
+
+            Console.CancelKeyPress += (_, _) => Environment.Exit(0);
+            Attach();
+            Note($"{Attached} of {channels.Length} channels attached, started {DateTime.Now.ToString("yyyy-MM-dd HH\\:mm\\:ss", CultureInfo.InvariantCulture)}");
+            if (Attached == 0)
+                ConsoleHelper.WriteError("No channel can be read. Maybe the query is wrong, or it needs administrator rights.");
+            paused = false;
 
             if (Console.IsInputRedirected) // no keys, runs until it is stopped
-                System.Threading.Thread.Sleep(System.Threading.Timeout.Infinite);
-
-            while (!ask_to_close)
-            {
-                try
-                {
-                    //System.Threading.Thread.Sleep(50);
-                    KeyPressEvent(Console.ReadKey(true));
-                    ;
-                }
-                catch
-                {
-
-                }
-            }
-
+                Thread.Sleep(Timeout.Infinite);
+            while (true)
+                HandleKey(Console.ReadKey(true));
         }
 
-        static void KeyPressEvent(ConsoleKeyInfo keyInfo)
+        void ReadOptions()
         {
-            switch (keyInfo.Key)
+            void Read(string option, string name)
             {
-                case ConsoleKey.D0:
-                    current_log_level = 0;
-                    WriteErrorLine("[" + "!".Pastel(EventColors.purple) + "] " + "Log level set to 0 (" + "LogAlways".Pastel(GetLevelColor(current_log_level)) + ")");
-                    break;
-                case ConsoleKey.D1:
-                    current_log_level = 1;
-                    WriteErrorLine("[" + "!".Pastel(EventColors.purple) + "] " + "Log level set to 1 (" + "Critical".Pastel(GetLevelColor(current_log_level)) + ")");
-                    break;
-                case ConsoleKey.D2:
-                    current_log_level = 2;
-                    WriteErrorLine("[" + "!".Pastel(EventColors.purple) + "] " + "Log level set to 2 (" + "Error".Pastel(GetLevelColor(current_log_level)) + ")");
-                    break;
-                case ConsoleKey.D3:
-                    current_log_level = 3;
-                    WriteErrorLine("[" + "!".Pastel(EventColors.purple) + "] " + "Log level set to 3 (" + "Warning".Pastel(GetLevelColor(current_log_level)) + ")");
-                    break;
-                case ConsoleKey.D4:
-                    current_log_level = 4;
-                    WriteErrorLine("[" + "!".Pastel(EventColors.purple) + "] " + "Log level set to 4 (" + "Info".Pastel(GetLevelColor(current_log_level)) + ")");
-                    break;
-                case ConsoleKey.D5:
-                    current_log_level = 5;
-                    WriteErrorLine("[" + "!".Pastel(EventColors.purple) + "] " + "Log level set to 5 (" + "Verbose".Pastel(GetLevelColor(current_log_level)) + ")");
-                    break;
-                case ConsoleKey.F:
-                    log_enabled = !log_enabled;
-                    WriteErrorLine("[" + "!".Pastel(EventColors.purple) + "] " + $"Logging to file {(log_enabled ? "enabled" : "disabled")}");
-                    break;
-                case ConsoleKey.Enter:
+                if (cmd[option].WasUserSet && cmd[option].String is { } value)
+                    settings.Set(name, value);
+            }
+            Read("level", "level");
+            Read("query", "query");
+            Read("filter", "filter");
+            Read("view", "view");
+            Read("theme", "theme");
+            var names = cmd["channel"].Strings.Where(s => s != null).ToList();
+            if (names.Count > 0)
+                settings.Set("channel", string.Join(";", names));
+            if (cmd.HasFlag("xml")) settings.LogFormat = "xml";
+            else if (cmd.HasFlag("colored-log")) settings.LogFormat = "colored";
+            if (cmd.HasFlag("disable-logging")) settings.Logging = false;
+            else if (cmd["file"].StringIsNotNull) settings.Logging = true;
+        }
+
+        /// <summary>Returns false if an existing file should not be overwritten.</summary>
+        bool PrepareLogFile()
+        {
+            bool own = cmd["file"].StringIsNotNull;
+            LogPath = own ? Path.GetFullPath(cmd["file"].String) : Path.Combine(Path.GetTempPath(), "events." + DateTime.Now.ToString("yyyyMMddHHmmssfff", CultureInfo.InvariantCulture) + ".log");
+            if (!settings.Logging)
+                return true;
+            if (own && File.Exists(LogPath) && !cmd.HasFlag("append"))
+            {
+                if (!cmd.HasFlag("overwrite"))
+                {
+                    if (!ConsoleHelper.IsInteractive)
+                        throw new IOException($"File \"{LogPath}\" already exists, use --append or --overwrite.");
+                    bool confirmed = ConsoleHelper.Confirm($"File \"{LogPath}\" already exists, would you like to overwrite it?", ConsoleHelper.ConfirmDefault.No);
                     Console.WriteLine();
-                    break;
-                case ConsoleKey.C:
-                    Console.WriteLine("".PadLeft(ConsoleHelper.Width, '-'));
-                    Console.Clear();
-                    break;
-                case ConsoleKey.Spacebar:
-                    Console.WriteLine("".PadLeft(ConsoleHelper.Width, '-'));
-                    break;
-                case ConsoleKey.P:
-                case ConsoleKey.Pause:
-                    running = !running;
-                    WriteErrorLine("[" + "!".Pastel(EventColors.purple) + "] " + $"{(running ? "Started." : "Stopped.")}");
-                    break;
-                default:
-                    break;
+                    if (!confirmed)
+                        return false;
+                }
+                File.WriteAllText(LogPath, "");
             }
-        }
-
-        static string GetTempLogFile() {
-            return Path.Combine(Path.GetTempPath(), "events." + DateTime.Now.ToString("yyyyMMddHHmmssfff") + ".log");
-        }
-
-        static bool TruncateLogFile()
-        {
-            try
-            {
-                FileStream fileStream = new FileStream(full_log_path, FileMode.Truncate);
-                //fileStream.SetLength(0);
-                fileStream.Close();
-            }
-            catch (Exception ex)
-            {
-                WriteErrorLine(ex.Message);
-                return false;
-            }
+            else
+                File.AppendAllText(LogPath, ""); // shows at once if this is not possible
+            Note($"Logging to \"{LogPath}\"");
             return true;
         }
 
-        private static void Console_CancelKeyPress(object sender, ConsoleCancelEventArgs e)
+        // ---- keys ---------------------------------------------------------------------------------
+
+        void HandleKey(ConsoleKeyInfo key)
         {
-            //throw new NotImplementedException();
-            ask_to_close = true;
-            WriteError("[" + "!".Pastel(EventColors.purple) + "] " + $"User interrupt. Closing ...");
-
-            Environment.Exit(0);
-        }
-
-        private static void LoadEventLogs(string[] logSources, string query = null)
-        {
-            EventLogSession session = new EventLogSession();
-            var allLogs = session.GetLogNames().ToArray();
-            all_logs_counter = allLogs.Length;
-
-            /*
-            foreach (string name in session.GetLogNames())
+            if (key.KeyChar is >= '0' and <= '5')
             {
-                Console.WriteLine(name);
-            }
-            */
-
-            if (logSources == null || cmd["channel"].String == null)
-                logSources = allLogs;
-            // logSources = new string[] { "Application", "System", "Security"};
-
-            foreach (var logSource in logSources)
-            {
-                
-                if (!allLogs.Contains(logSource))
-                {
-                    WriteErrorLine($"Error: Can't find channel \"{logSource}\"");
-                    Environment.Exit(1);
-                }
-                EventLogWatcher logWatcher;
-
-                if (query == null)
-                    logWatcher = new EventLogWatcher(new EventLogQuery(logSource, PathType.LogName) { TolerateQueryErrors = true, Session = session });
-                else
-                    logWatcher = new EventLogWatcher(new EventLogQuery(logSource, PathType.LogName, query) { TolerateQueryErrors = true, Session = session });
-
-                logWatcher.EventRecordWritten += new EventHandler<EventRecordWrittenEventArgs>(LogWatcher_EventRecordWritten);
-
-                try
-                {
-                    logWatcher.Enabled = true;
-                    attached_logs_counter++;
-                }
-                catch (System.Diagnostics.Eventing.Reader.EventLogException ele)
-                {
-                    if (DEBUG)
-                        WriteErrorLine($"Error: Cannot listen to {logSource}".Pastel(EventColors.red));
-                }
-                catch (Exception ex)
-                {
-                    WriteErrorLine(ex.Message + Environment.NewLine + ex.InnerException + Environment.NewLine + ex.StackTrace);
-                }
-            }
-        }
-
-        static string GetLevelColor(byte? level)
-        {
-            if (level.HasValue)
-                return GetLevelColor(level.Value);
-            else
-                return GetLevelColor(-1);
-        }
-
-        static string GetLevelColor(long level)
-        {
-            switch (level)
-            {
-                case 0: // LogAlways
-                    return EventColors.fg;
-                case 1: // Critical
-                    return EventColors.dark_red;
-                case 2: // Error
-                    return EventColors.red;
-                case 3: // Warning
-                    return EventColors.yellow;
-                case 4: // Informational
-                    return EventColors.blue;
-                case 5: // Verbose
-                    return EventColors.cyan;
-                default:
-                    return EventColors.coral;
-            }
-        }
-
-        private static void LogWatcher_EventRecordWritten(object sender, EventRecordWrittenEventArgs e)
-        {
-            if (!running)
+                settings.Level = key.KeyChar - '0';
+                Note($"Log level set to {settings.Level} ({EventItem.LevelNames[settings.Level].Pastel(settings.Theme.Level(settings.Level))})");
                 return;
+            }
+            switch (key.Key)
+            {
+                case ConsoleKey.O or ConsoleKey.F2: OpenOverlay(); break;
+                case ConsoleKey.F:
+                    settings.Logging = !settings.Logging;
+                    Note(settings.Logging ? $"Logging to \"{LogPath}\"" : "Logging to file disabled");
+                    break;
+                case ConsoleKey.P or ConsoleKey.Pause:
+                    paused = !paused;
+                    Note(paused ? "Stopped." : "Started.");
+                    break;
+                case ConsoleKey.Enter: lock (gate) Console.WriteLine(); break;
+                case ConsoleKey.C: lock (gate) ConsoleHelper.TryClear(); break;
+                case ConsoleKey.Spacebar: lock (gate) Console.WriteLine(new string('\u2500', ConsoleHelper.Width - 1).Pastel(settings.Theme.Dim)); break;
+            }
+        }
 
+        void OpenOverlay()
+        {
+            if (!ConsoleHelper.IsInteractive)
+                return;
+            lock (gate) overlayOpen = true;
             try
             {
-                if (e.EventRecord.Level > current_log_level)
+                OverlayScreen.Run(new Overlay(settings, this, Settings.ConfigPath), gate);
+            }
+            finally
+            {
+                lock (gate)
+                {
+                    overlayOpen = false;
+                    foreach (var print in waiting) print();
+                    waiting.Clear();
+                }
+            }
+            Note($"Level {settings.Level} ({EventItem.LevelNames[settings.Level]}), {(settings.Channels.Count == 0 ? "all channels" : string.Join(", ", settings.Channels))}"
+                + (settings.Filter.Length > 0 ? $", filter: {settings.Filter}" : "") + (paused ? ", stopped" : ""));
+        }
+
+        // ---- events -------------------------------------------------------------------------------
+
+        public void Attach()
+        {
+            // without the lock, because the threads of the old ones may wait for it
+            foreach (var watcher in watchers)
+                watcher.Dispose();
+            watchers.Clear();
+
+            foreach (string channel in settings.Channels.Count > 0 ? settings.Channels : (IEnumerable<string>)channels)
+            {
+                var query = settings.Query.Length > 0 ? new EventLogQuery(channel, PathType.LogName, settings.Query) : new EventLogQuery(channel, PathType.LogName);
+                query.TolerateQueryErrors = true;
+                query.Session = session;
+                EventLogWatcher watcher = null;
+                try
+                {
+                    watcher = new EventLogWatcher(query);
+                    watcher.EventRecordWritten += OnEvent;
+                    watcher.Enabled = true;
+                    watchers.Add(watcher);
+                }
+                catch (Exception ex) when (ex is EventLogException or UnauthorizedAccessException or InvalidOperationException)
+                {
+                    // many channels need more rights or are only for debugging
+                    watcher?.Dispose();
+                }
+            }
+        }
+
+        void OnEvent(object sender, EventRecordWrittenEventArgs e)
+        {
+            if (paused)
+                return;
+            try
+            {
+                if (e.EventException != null)
+                    throw e.EventException;
+                using var record = e.EventRecord;
+                if (record == null)
                     return;
-
-               
-                var hostname = System.Net.Dns.GetHostName();
-                var time = e.EventRecord.TimeCreated.Value.ToString("yyyy-MM-dd HH\\:mm\\:ss.fff", CultureInfo.InvariantCulture);
-                var source = e.EventRecord.ProviderName;
-
-                var user = GetUserName(e.EventRecord.UserId);
-
-                //string account = new System.Security.Principal.SecurityIdentifier(sid)
-                var pid = e.EventRecord.ProcessId.ToString();
-                //var processName = e.EventRecord.ProcessId.HasValue ? System.Diagnostics.Process.GetProcessById(e.EventRecord.ProcessId.Value).ProcessName : "<null>";
-
-                var id = e.EventRecord.Id.ToString();
-                var logname = e.EventRecord.LogName;
-                //var level = e.EventRecord.LevelDisplayName;
-                var task = e.EventRecord.TaskDisplayName ?? "<null>";
-                var opCode = e.EventRecord.OpcodeDisplayName;
-                var mname = e.EventRecord.MachineName;
-                var description = e.EventRecord.FormatDescription();
-                var xml = e.EventRecord.ToXml();
-
-
-                var levelColor = GetLevelColor(e.EventRecord.Level);
-                var levelText = e.EventRecord.LevelDisplayName;
-                switch (e.EventRecord.Level)
-                {
-                    case 0: // LogAlways
-                        levelText = "Log";
-                        break;
-                    case 1: // Critical
-                        levelText = "Critical";
-                        break;
-                    case 2: // Error
-                        levelText = "Error";
-                        break;
-                    case 3: // Warning
-                        levelText = "Warning";
-                        break;
-                    case 4: // Informational
-                        levelText = "Info";
-                        break;
-                    case 5: // Verbose
-                        levelText = "Verbose";
-                        break;
-                    default:
-                        levelText = "Unknown";
-                        break;
-                }
-                
-                WriteLine($"{time.Pastel(EventColors.cyan)}, {hostname}, {levelText.Pastel(levelColor)}, {logname.Pastel(EventColors.fg)}:{source.Pastel(EventColors.fg)} (Pid: {pid}), Event-ID: {id.Pastel(EventColors.fg)}, User: {user.Pastel(EventColors.fg)}:".Pastel(EventColors.lighter_grey));
-                WriteLine($"{description.Pastel(EventColors.light_grey)}\n");
-                if (full_log_path != null)
-                {
-                    if (cmd.HasFlag("xml"))
-                    {
-                        WriteLogLine(xml, full_log_path);
-                    }
-                    else
-                    {
-                        bool colors = ConsoleExtensions.Enabled;
-                        if (cmd.HasFlag("colored-log"))
-                            ConsoleExtensions.Enable();
-                        else
-                            ConsoleExtensions.Disable();
-
-                        WriteLogLine($"{time.Pastel(EventColors.green)}, {hostname}, {levelText.Pastel(levelColor)}, {logname.Pastel(EventColors.fg)}:{source.Pastel(EventColors.fg)} (Pid: {pid}), Event-ID: {id.Pastel(EventColors.fg)}, User: {user.Pastel(EventColors.fg)}:\n{description}\n---".Pastel(EventColors.lighter_grey), full_log_path);
-                        
-                        if (colors)
-                            ConsoleExtensions.Enable();
-                        else
-                            ConsoleExtensions.Disable();
-                    }
-                }
+                // this takes most of the time, so without the lock
+                var item = new EventItem(record.TimeCreated ?? DateTime.Now, host, record.Level, record.LogName, record.ProviderName, record.ProcessId, record.Id,
+                    GetUserName(record.UserId), GetDescription(record), settings.LogFormat == "xml" ? record.ToXml() : null);
+                lock (gate)
+                    Add(item);
             }
             catch (Exception ex)
             {
-                var time = DateTime.Now.ToString("yyyy-MM-dd HH\\:mm\\:ss.fff", CultureInfo.InvariantCulture);
-                WriteErrorLine($"{time.Pastel(EventColors.green)}, {"Exception".Pastel(EventColors.purple)}".Pastel(EventColors.light_grey));
-                WriteErrorLine($"{ex.Message.Pastel(EventColors.light_grey)}");
-                WriteErrorLine($"{ex.StackTrace.Pastel(EventColors.grey)}");
+                Note(ex.Message.Pastel(settings.Theme.Error));
             }
+        }
 
+        void Add(EventItem item)
+        {
+            recent.Add(item);
+            if (recent.Count > MaxRecent)
+                recent.RemoveAt(0);
+            if (!item.Matches(settings))
+                return;
+            if (overlayOpen) waiting.Add(() => Print(item));
+            else Print(item);
+            if (settings.Logging)
+                Log(item);
+        }
+
+        void Print(EventItem item)
+        {
+            foreach (var line in item.Lines(settings.View, settings.Theme))
+            {
+                string text = string.Concat(line.Select(p => p.Text.Pastel(p.Color)));
+                Console.WriteLine(settings.View == "line" && !Console.IsOutputRedirected ? text.TruncateVisible(ConsoleHelper.Width - 1) : text);
+            }
+        }
+
+        void Log(EventItem item)
+        {
+            string text;
+            if (settings.LogFormat == "xml")
+                text = item.Xml ?? "";
+            else
+            {
+                bool colors = ConsoleExtensions.Enabled;
+                if (settings.LogFormat == "colored") ConsoleExtensions.Enable();
+                else ConsoleExtensions.Disable();
+                text = string.Join(Environment.NewLine, item.Lines("full", settings.Theme).SkipLast(1).Select(l => string.Concat(l.Select(p => p.Text.Pastel(p.Color))))) + Environment.NewLine + "---";
+                if (colors) ConsoleExtensions.Enable();
+                else ConsoleExtensions.Disable();
+            }
+            try
+            {
+                File.AppendAllText(LogPath, text + Environment.NewLine);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                settings.Logging = false;
+                Note($"{ex.Message} Logging to file disabled.".Pastel(settings.Theme.Error));
+            }
+        }
+
+        static string GetDescription(EventRecord record)
+        {
+            try
+            {
+                if (record.FormatDescription() is { Length: > 0 } text)
+                    return text;
+            }
+            catch (EventLogException) { }
+            // the program that knows the text is not installed, then the values are better than nothing
+            return string.Join("\n", record.Properties.Select(p => p.Value?.ToString()).Where(v => !string.IsNullOrEmpty(v)));
         }
 
         /// <summary>The account name, or the SID if the account does not exist any more.</summary>
-        static string GetUserName(System.Security.Principal.SecurityIdentifier sid)
+        static string GetUserName(SecurityIdentifier sid)
         {
             if (sid == null)
                 return "<null>";
-            try { return sid.Translate(typeof(System.Security.Principal.NTAccount)).ToString(); }
-            catch (System.Security.Principal.IdentityNotMappedException) { return sid.ToString(); }
+            try { return sid.Translate(typeof(NTAccount)).ToString(); }
+            catch (SystemException) { return sid.ToString(); }
         }
 
-        static void Write(string text)
-        {
-            Console.Write(text.Pastel(EventColors.lighter_grey));
-        }
+        // ---- output -------------------------------------------------------------------------------
 
-        static void WriteLine(string text)
+        /// <summary>A message of the program itself, on stderr.</summary>
+        void Note(string text)
         {
-            Write(text + Environment.NewLine);
-        }
-
-        static void WriteError(string text)
-        {
-            text = text.Pastel(EventColors.lighter_grey);
-            Console.Error.Write(Console.IsErrorRedirected ? text.Plain() : text);
-        }
-
-        static void WriteErrorLine(string text) { WriteError(text + Environment.NewLine); }
-
-        static void WriteLogLine(string text, string path)
-        {
-            if (log_enabled)
+            lock (gate)
             {
-                try
+                if (overlayOpen)
                 {
-                    System.IO.File.AppendAllText(path, text + Environment.NewLine);
+                    waiting.Add(() => Note(text));
+                    return;
                 }
-                catch (Exception ex)
-                {
-                    WriteError(ex.Message + Environment.NewLine);
-                    Environment.Exit(1);
-                }
+                string line = "[" + "!".Pastel(settings.Theme.Accent) + "] " + text.Pastel(settings.Theme.Text);
+                Console.Error.WriteLine(Console.IsErrorRedirected ? line.Plain() : line);
             }
-        }
-        public enum ConfirmDefault
-        {
-            None, Yes, No
-        }
-        public static bool Confirm(string title, ConfirmDefault confirmDefault = ConfirmDefault.None)
-        {
-            ConsoleKey response;
-
-            switch (confirmDefault)
-            {
-                case ConfirmDefault.Yes:
-                    do
-                    {
-                        Console.Write($"{title} [Y/n] ");
-                        response = Console.ReadKey(false).Key;
-                        if (response == ConsoleKey.Enter)
-                        {
-                            Console.WriteLine();
-                            return true;
-                        }
-                    } while (response != ConsoleKey.Y && response != ConsoleKey.N);
-                    break;
-                case ConfirmDefault.No:
-                    do
-                    {
-                        Console.Write($"{title} [y/N] ");
-                        response = Console.ReadKey(false).Key;
-                        if (response == ConsoleKey.Enter)
-                        {
-                            Console.WriteLine();
-                            return false;
-                        }
-                    } while (response != ConsoleKey.Y && response != ConsoleKey.N);
-                    break;
-                default:
-                    do
-                    {
-                        Console.Write($"{title} [y/n] ");
-                        response = Console.ReadKey(false).Key;
-                        Console.WriteLine();
-                    } while (response != ConsoleKey.Y && response != ConsoleKey.N);
-                    break;
-
-            }
-            return (response == ConsoleKey.Y);
         }
 
         static void ShowHelp()
         {
-            ShowVersion();
-            Console.WriteLine($"\nUsage: {AppDomain.CurrentDomain.FriendlyName.Pastel(color1)} [{"Options".Pastel(color2)}]");
-            Console.WriteLine($"{"Options".Pastel(color2)}:");
+            const string color1 = "red", color2 = "bright-red";
+            Console.WriteLine($"{"events".Pastel(color1)} is part of {ConsoleHelper.GetVersionString(color2, color2)}");
+            Console.WriteLine($"Usage: {"events".Pastel(color1)} [{"Options".Pastel(color2)}]");
+            Console.WriteLine($"The key {"O".Pastel(color1)} opens the settings while it runs, they are saved in ~/.eventsrc.");
+            Console.WriteLine($"\n{"Options".Pastel(color2)}:");
             foreach (CmdOption c in cmd.OrderBy(x => x.Name))
-            {
-                if (c.CmdType == CmdCommandTypes.HIDDEN_FLAG) 
-                    continue;
-
-                string l = $"  --{c.Name}".Pastel(color1) + (!string.IsNullOrEmpty(c.ShortName) ? $", {("-" + c.ShortName).Pastel(color1)}" : "") + (c.Parameters.Count > 0 && c.CmdType != CmdCommandTypes.FLAG ? " <" + string.Join(", ", c.Parameters.Select(x => x.Type.ToString().ToLower().Pastel(color2)).ToArray()) + ">" : "") + ": " + c.Description;
-                Console.WriteLine(l);
-            }
-            //WriteError("Usage: subnet [ip/cidr|ip/mask|ip number_of_hosts]");
-            System.Environment.Exit(0);
-        }
-
-        static string GetURL()
-        {
-            return ("ConsoleUtils".Pastel(color1) + " (" + "https://github.com/j-zero/ConsoleUtils".Pastel(color2) + ")");
-        }
-
-
-
-        private static Assembly OnResolveAssembly(object sender, ResolveEventArgs args)
-        {
-            Assembly executingAssembly = Assembly.GetExecutingAssembly();
-            AssemblyName assemblyName = new AssemblyName(args.Name);
-
-            string path = assemblyName.Name + ".dll";
-            if (assemblyName.CultureInfo.Equals(CultureInfo.InvariantCulture) == false)
-            {
-                path = String.Format(@"{0}\{1}", assemblyName.CultureInfo, path);
-            }
-
-            using (Stream stream = executingAssembly.GetManifestResourceStream(path))
-            {
-                if (stream == null)
-                    return null;
-
-                byte[] assemblyRawBytes = new byte[stream.Length];
-                stream.Read(assemblyRawBytes, 0, assemblyRawBytes.Length);
-                return Assembly.Load(assemblyRawBytes);
-            }
+                Console.WriteLine($"  --{c.Name}".Pastel(color1) + (string.IsNullOrEmpty(c.ShortName) ? "" : $", {("-" + c.ShortName).Pastel(color1)}")
+                    + (c.CmdType == CmdCommandTypes.FLAG ? "" : " <" + string.Join(", ", c.Parameters.Select(x => x.Type.ToString().ToLower().Pastel(color2))) + ">") + ": " + c.Description);
         }
     }
 }

@@ -1,0 +1,26 @@
+﻿<Project>
+
+  <!--
+    Builds the files of a release into <repo>/publish: one exe for each tool, without DLLs beside it, compiled to machine code (ReadyToRun)
+    for a fast start. They need the .NET runtime.
+      dotnet msbuild publish/publish.proj -t:Publish
+  -->
+  <PropertyGroup>
+    <Out>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../publish/'))</Out>
+    <Settings>ForRelease=true;Configuration=Release;RuntimeIdentifier=win-x64;SelfContained=false;PublishSingleFile=true;PublishReadyToRun=true;EnableWindowsTargeting=true;PublishDir=$(Out)</Settings>
+  </PropertyGroup>
+
+  <Target Name="Publish">
+    <ItemGroup>
+      <Project Include="../*/*.csproj" Exclude="../*.tests/*.csproj;../*.core/*.csproj" />
+    </ItemGroup>
+    <RemoveDir Directories="$(Out)" />
+    <MSBuild Projects="@(Project)" Targets="Restore" Properties="$(Settings);ForRestore=true" />
+    <MSBuild Projects="@(Project)" Targets="Publish" Properties="$(Settings)" BuildInParallel="true" />
+    <ItemGroup>
+      <Wrong Include="$(Out)**/*" Exclude="$(Out)*.exe" />
+    </ItemGroup>
+    <Error Condition="'@(Wrong)' != ''" Text="These files are not part of an exe: @(Wrong->'%(Filename)%(Extension)', ', ')" />
+  </Target>
+
+</Project>

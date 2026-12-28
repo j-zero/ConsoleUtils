@@ -104,7 +104,7 @@ The inputs are kept in `~/.bits_history`, `history off` stops this.
 
 ## certy
 
-Shows the TLS certificate of a host: names, issuer, key, validity. *Platform: any*
+Shows the TLS certificate of a host: names, issuer, key, validity, and whether it is made for that host. It reads certificates with BouncyCastle and validates nothing, so expired, self-signed and unusual certificates can be inspected too. *Platform: any*
 
     certy example.org
     certy example.org -p 8443 --chain
@@ -112,10 +112,12 @@ Shows the TLS certificate of a host: names, issuer, key, validity. *Platform: an
 
 | Option | Meaning |
 |---|---|
-| `-h`, `--host <name>` | host, can be given without the option |
-| `-p`, `--port <n>` | port, 443 if missing |
-| `-P`, `--protocol <name>` | `tcp`/`ssl` (default), `http` or `smtp` (STARTTLS, port 25 if missing, no mail is sent) |
-| `-c`, `--chain` | the whole chain |
+| `-h`, `--host <name>` | host, `host:port` or URL, can be given without the option |
+| `-p`, `--port <n>` | port, 443 if missing (587 for `smtp`) |
+| `-P`, `--protocol <name>` | `tcp`/`ssl` (default), `http` (through the proxy of the system) or `smtp` (STARTTLS, port 465 speaks TLS right away, no mail is sent) |
+| `--sni <name>` | server name to ask for, the host if missing |
+| `-t`, `--timeout <ms>` | timeout, 5000 if missing |
+| `-c`, `--chain` | the chain as the server sends it, with a check of the signatures |
 | `-e`, `--extended` | all extensions |
 | `--pem` | only the certificate in PEM format |
 | `--no-proxy` | ignore the proxy of the system |

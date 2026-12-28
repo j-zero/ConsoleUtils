@@ -16,12 +16,11 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 | `download` | 🟡 | works (with progress), no stdout mode, no resume |
 | `img` | 🟡 | works for images, no usage text, no size options |
 | `bits` | 🟢 | finished, exact calculator for formulas |
-| `certy` | 🟡 | works, no `--timeout`/`--sni` options |
 | `seek` | 🟡 | works, needs the Windows Search index |
 | `log` | 🟡 | works, error handling missing, small command set |
 | `google` | 🟡 | works, only Google |
 | `mk`, `path`, `open` | 🟡 | work, take only one path |
-| `gremlins`, `chaos`, `coffee`, `d`, `events`, `file`, `free`, `list`, `hekate`, `subnet`, `rmline`, `recode`, `locks`, `rip`, `kb`, `consoleutils.update` | 🟢 | finished |
+| `certy`, `gremlins`, `chaos`, `coffee`, `d`, `events`, `file`, `free`, `list`, `hekate`, `subnet`, `rmline`, `recode`, `locks`, `rip`, `kb`, `consoleutils.update` | 🟢 | finished |
 
 ---
 
@@ -64,11 +63,6 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
   `Extras` has the functions for programmers, lists, matrices and limits, `Plot` draws.
 * **Missing:** systems of equations that are not linear, eigenvalues.
 
-### `certy`
-* Shows TLS certificate, chain and PEM of `host:port`.
-* An unreachable host or a handshake error now prints one line and exits with code 1.
-* **To do:** `--timeout`, `--sni`.
-
 ### `seek`
 * Searches the Windows Search index (`SystemIndex` through OleDb).
 * **To do:** add `--dirs-only`, default to the current directory, fall back to a normal file system search if the index is off.
@@ -93,6 +87,7 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 
 | Tool | Notes |
 |---|---|
+| `certy` | complete: certificate, chain and PEM of a host, read with BouncyCastle. STARTTLS, proxy, `--sni`, `--timeout`, host name and signature check. No tests yet. |
 | `gremlins` | complete. `Exit()` (pause when started from Explorer) is commented out with a `Todo Windows/Linux`. |
 | `events` | complete: live view with levels, channels, filter and query, settings in an overlay and in `~/.eventsrc`, log file as text, colored or XML. |
 | `chaos` | complete (shuffle, sort, uniq, count, case, encoding). |

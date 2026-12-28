@@ -17,6 +17,7 @@ The files may have been changed for ConsoleUtils.
 
 | Package | Copyright | License |
 |---|---|---|
+| [BouncyCastle.Cryptography](https://github.com/bcgit/bc-csharp) | Copyright (c) 2000-2024 The Legion of the Bouncy Castle Inc. | MIT |
 | [Mime](https://github.com/hey-red/Mime) | Copyright (c) 2018 red | MIT |
 | [MimeTypesMap](https://github.com/hey-red/MimeTypesMap) | Copyright (c) 2018 red | MIT |
 | [DiscUtils](https://github.com/LTRData/DiscUtils) | Copyright (c) 2008-2011 Kenneth Bell, 2014 Quamotion, LTR Data | MIT |

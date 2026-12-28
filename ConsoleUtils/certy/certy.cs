@@ -1,643 +1,706 @@
-﻿using Pastel;
-using System;
-using System.ComponentModel;
-using System.Formats.Asn1;
-using System.Linq;
-using System.Net;
-using System.Net.Http;
-using System.Net.Security;
+﻿using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 using System.Text;
-using System.Threading.Tasks;
-using System.Collections.Generic;
-using static System.Net.Mime.MediaTypeNames;
-using static certy.Program;
-
+using Org.BouncyCastle.Asn1;
+using Org.BouncyCastle.Asn1.X9;
+using Org.BouncyCastle.Crypto;
+using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Security;
+using Org.BouncyCastle.Security.Certificates;
+using Org.BouncyCastle.Tls;
+using Org.BouncyCastle.Tls.Crypto;
+using Org.BouncyCastle.Tls.Crypto.Impl.BC;
+using Org.BouncyCastle.X509;
+using Pastel;
 
 namespace certy
 {
+    /// <summary>An error that is shown without a stack trace.</summary>
+    internal class CertyError : Exception
+    {
+        public CertyError(string message) : base(message) { }
+    }
+
+    /// <summary>
+    /// A TLS client that only collects the certificates of the server. Nothing is validated and nothing is sent after the
+    /// certificate, so every server can be inspected, also those with expired, self-signed or unusual certificates, old
+    /// protocol versions or algorithms that the operating system does not know.
+    /// </summary>
+    internal class CertificateCollector : DefaultTlsClient
+    {
+        private readonly string _serverName;
+
+        public List<byte[]> Chain { get; } = new List<byte[]>();
+        public ProtocolVersion NegotiatedVersion { get; private set; }
+
+        public CertificateCollector(string serverName) : base(new BcTlsCrypto(new SecureRandom()))
+        {
+            _serverName = serverName;
+        }
+
+        protected override ProtocolVersion[] GetSupportedVersions() => ProtocolVersion.TLSv13.DownTo(ProtocolVersion.TLSv10);
+
+        protected override IList<ServerName> GetSniServerNames()
+        {
+            if (string.IsNullOrEmpty(_serverName) || IPAddress.TryParse(_serverName, out _))
+                return null; // no SNI for IP addresses
+            return new List<ServerName> { new ServerName(NameType.host_name, Encoding.ASCII.GetBytes(_serverName)) };
+        }
+
+        public override void NotifyServerVersion(ProtocolVersion serverVersion)
+        {
+            base.NotifyServerVersion(serverVersion);
+            NegotiatedVersion = serverVersion;
+        }
+
+        public override TlsAuthentication GetAuthentication() => new Collector(this);
+
+        private class Collector : TlsAuthentication
+        {
+            private readonly CertificateCollector _owner;
+            public Collector(CertificateCollector owner) { _owner = owner; }
+
+            public void NotifyServerCertificate(TlsServerCertificate serverCertificate)
+            {
+                foreach (var certificate in serverCertificate.Certificate.GetCertificateList())
+                    _owner.Chain.Add(certificate.GetEncoded());
+                // that is all we need, the rest of the handshake is not needed
+                throw new OperationCanceledException("certificates received");
+            }
+
+            public TlsCredentials GetClientCredentials(CertificateRequest certificateRequest) => null;
+        }
+    }
+
     internal class Program
     {
-        static string GoodColor = "bright-green";
-        static string WarnColor = "yellow";
-        static string BadColor = "bright-red";
-        static string WarnColor2 = "bright-yellow";
-        static string BadColor2 = "red";
-        static string HeaderColor = ColorTheme.OffsetColorHighlight;
-        static string HeaderColor2 = ColorTheme.OffsetColorHighlight2;
+        static string Good => "bright-green";
+        static string Warn => "yellow";
+        static string Warn2 => "bright-yellow";
+        static string Bad => "bright-red";
+        static string Bad2 => "red";
+        static string HeaderColor => ColorTheme.OffsetColorHighlight;
+        static string HeaderColor2 => ColorTheme.OffsetColorHighlight2;
 
-        public enum SANType
-        {
-            otherName, rfc822Name, dNSName, x400Address, directoryName, ediPartyName, uniformResourceIdentifier, IPAddress, registeredID
-        }
-
-        internal class SAN
-        {
-            public SANType SanType { get; set; }
-            public string Value { get; set; }
-
-            public SAN()
-            {
-
-            }
-            public SAN(SANType SanType, string Value)
-            {
-                this.SanType = SanType;
-                this.Value = Value;
-            }
-        }
+        static readonly string[] SanTypeNames = { "otherName", "rfc822Name", "dNSName", "x400Address", "directoryName", "ediPartyName", "uniformResourceIdentifier", "IPAddress", "registeredID" };
 
         static CmdParser cmd;
+        static string host;
 
-        static int Main(string[] args) => ConsoleHelper.Run(() => { MainCore(args); return 0; });
+        static int Main(string[] args) => ConsoleHelper.Run(() => MainCore(args));
 
-        static void MainCore(string[] args)
+        static int MainCore(string[] args)
         {
             cmd = new CmdParser(args)
             {
                 { "help", "", CmdCommandTypes.FLAG, "Show this help." },
                 { "host", "h", CmdCommandTypes.PARAMETER, new CmdParameters() {
                         { CmdParameterTypes.STRING, null }
-                    }, "Host" },
+                    }, "Host name or IP address" },
                 { "port", "p", CmdCommandTypes.PARAMETER, new CmdParameters() {
                         { CmdParameterTypes.INT, 443 }
-                    }, "Port (default: 443)" },
-                { "no-proxy", "", CmdCommandTypes.FLAG, new CmdParameters() {
-                        { CmdParameterTypes.BOOL, false }
-                    }, "Disable proxy" },
+                    }, "Port (default 443, 587 for smtp)" },
                 { "protocol", "P", CmdCommandTypes.PARAMETER, new CmdParameters() {
                     { CmdParameterTypes.STRING, "tcp" }
-                }, "Protocol. Can be: tcp/ssl, http, smtp" },
+                }, "tcp (same as ssl): TLS right away, http: through the system proxy, smtp: STARTTLS (port 465: TLS right away)" },
+                { "sni", "", CmdCommandTypes.PARAMETER, new CmdParameters() {
+                    { CmdParameterTypes.STRING, null }
+                }, "Server name to ask for (default: the host)" },
+                { "timeout", "t", CmdCommandTypes.PARAMETER, new CmdParameters() {
+                    { CmdParameterTypes.INT, 5000 }
+                }, "Timeout in milliseconds (default 5000)" },
+                { "no-proxy", "", CmdCommandTypes.FLAG, new CmdParameters() {
+                        { CmdParameterTypes.BOOL, false }
+                    }, "Do not use the system proxy (protocol http)" },
                 { "extended", "e", CmdCommandTypes.FLAG, new CmdParameters() {
                         { CmdParameterTypes.BOOL, false }
                     }, "Shows extended informations" },
                 { "chain", "c", CmdCommandTypes.FLAG, new CmdParameters() {
                         { CmdParameterTypes.BOOL, false }
-                    }, "Shows certificate chain" },
+                    }, "Shows the certificate chain as the server sends it" },
                 { "pem", "", CmdCommandTypes.FLAG, new CmdParameters() {
                         { CmdParameterTypes.BOOL, false }
                     }, "Show PEM format only" },
-
             };
 
             cmd.DefaultParameter = "host";
             cmd.Parse();
 
-
-            string host = cmd["host"].String;
-            int port = (int)cmd["port"].Int;
-            int timeout = 2000;
+            host = cmd["host"].String;
+            string protocol = cmd["protocol"].String.ToLowerInvariant();
+            int timeout = (int)cmd["timeout"].Int;
 
             if (cmd.HasFlag("help") || host == null)
+            {
                 ShowHelp();
-
-            if (cmd["protocol"].String == "http")
-            {
-
-                Task.Run(async () =>
-                {
-                    await ShowHTTPCertificate(host, cmd["port"].WasUserSet ? port : (int?)null);
-                }).GetAwaiter().GetResult();
-                //await task;
+                return cmd.HasFlag("help") ? 0 : 1;
             }
-            else if (cmd["protocol"].String == "smtp")
+
+            // host:port and https://host[:port]/... are accepted
+            ParseHostAndPort(ref host, out int? portInUrl);
+            int port = cmd["port"].WasUserSet ? (int)cmd["port"].Int : portInUrl ?? (protocol == "smtp" ? 587 : 443);
+            string sni = cmd["sni"].String ?? host;
+
+            List<Org.BouncyCastle.X509.X509Certificate> chain = protocol switch
             {
+                "tcp" or "ssl" => FetchChain(Connect(host, port, timeout), sni),
+                "http" => FetchChain(ConnectThroughProxy(host, port, timeout, cmd["no-proxy"].Bool), sni),
                 // 465 speaks TLS from the beginning, all others have to be asked for it
-                int smtpPort = cmd["port"].WasUserSet ? port : 25;
-                ShowTCPCertificate(host, smtpPort, timeout, smtpPort == 465 ? null : StartTls);
-            }
-            else if (cmd["protocol"].String == "tcp" || cmd["protocol"].String == "ssl")
-            {
-                ShowTCPCertificate(host, port, timeout);
-            }
-            else
-            {
-                ConsoleHelper.WriteError($"Unknown protocol: {cmd["protocol"].String}");
-                Exit(1);
-            }
+                "smtp" => FetchChain(port == 465 ? Connect(host, port, timeout) : ConnectSmtp(host, port, timeout), sni),
+                _ => throw new CertyError($"Unknown protocol \"{protocol}\". Use tcp, ssl, http or smtp."),
+            };
 
-            if (_failed != 0)
-                Exit(_failed);
-
-            /*
-            TcpClient client = new TcpClient(host, port);
-
-            using (SslStream sslStream = new SslStream(client.GetStream(), false, new RemoteCertificateValidationCallback(ValidateServerCertificate), null))
-            {
-                sslStream.AuthenticateAsClient(host);
-                // This is where you read and send data
-            }
-            client.Close();
-            */
-            if (System.Diagnostics.Debugger.IsAttached)
-                Console.ReadLine();
+            Show(chain);
+            return 0;
         }
 
-        static void ShowHelp()
+        static void ParseHostAndPort(ref string value, out int? port)
         {
-            Console.WriteLine($"certy, {ConsoleHelper.GetVersionString("bright-cyan", "cyan")}");
-            Console.WriteLine($"Usage: {AppDomain.CurrentDomain.FriendlyName} [Options] {{[--host|-h] [--port|-p]}}");
-            Console.WriteLine($"Options:");
-            foreach (CmdOption c in cmd.OrderBy(x => x.Name))
+            port = null;
+            if (value.Contains("://") && Uri.TryCreate(value, UriKind.Absolute, out var uri))
             {
-                string l = $"  --{c.Name}".Pastel("bright-cyan") + (!string.IsNullOrEmpty(c.ShortName) ? $", {("-" + c.ShortName).Pastel("bright-cyan")}" : "") + (c.Parameters.Count > 0 && c.CmdType != CmdCommandTypes.FLAG ? " <" + string.Join(", ", c.Parameters.Select(x => x.Type.ToString().ToLower().Pastel("cyan")).ToArray()) + ">" : "") + ": " + c.Description;
-                Console.WriteLine(l);
+                value = uri.Host;
+                if (!uri.IsDefaultPort || value.Length > 0)
+                    port = uri.Port;
+                return;
             }
-            //WriteError("Usage: subnet [ip/cidr|ip/mask|ip number_of_hosts]");
-            Exit(0);
-        }
-
-        static void Exit(int exitCode)
-        {
-            //string parrentProcess = windows.core.ParentProcessUtilities.GetParentProcess().ProcessName;
-            //Console.WriteLine(parrentProcess);
-
-            if (System.Diagnostics.Debugger.IsAttached) // is debugger attached or started by double-click/file-drag
+            int colon = value.LastIndexOf(':');
+            if (colon > 0 && value.IndexOf(':') == colon && int.TryParse(value[(colon + 1)..], out int p)) // host:port, not an IPv6 address
             {
-                Console.WriteLine("\nPress any key to exit.");
-                Console.ReadKey();
+                value = value[..colon];
+                port = p;
             }
-
-            Environment.Exit(exitCode);
         }
 
-        /// <summary>Asks a mail server for TLS. No mail is sent, the connection ends after the certificate.</summary>
-        static void StartTls(NetworkStream stream)
+        // ---- connecting ----------------------------------------------------------------------
+
+        static Stream Connect(string hostName, int port, int timeout)
         {
-            ReadReply(stream, "220");
-            Send(stream, "EHLO localhost");
-            if (!ReadReply(stream, "250").Contains("STARTTLS", StringComparison.OrdinalIgnoreCase))
-                throw new Exception("The mail server does not offer STARTTLS.");
-            Send(stream, "STARTTLS");
-            ReadReply(stream, "220");
-        }
-
-        static void Send(NetworkStream stream, string line) => stream.Write(Encoding.ASCII.GetBytes(line + "\r\n"));
-
-        /// <summary>Reads byte by byte, everything behind the reply already belongs to TLS.</summary>
-        static string ReadReply(NetworkStream stream, string expected)
-        {
-            var reply = new StringBuilder();
-            var line = new StringBuilder();
-            while (reply.Length < 65536)
-            {
-                int b = stream.ReadByte();
-                if (b < 0)
-                    throw new Exception("The mail server closed the connection.");
-                if (b != '\n')
-                {
-                    line.Append((char)b);
-                    if (line.Length > 4096)
-                        break;
-                    continue;
-                }
-                string text = line.ToString().TrimEnd('\r');
-                line.Clear();
-                reply.AppendLine(text);
-                if (text.Length > 3 && text[3] == '-') // more lines follow
-                    continue;
-                if (!text.StartsWith(expected))
-                    throw new Exception($"Unexpected answer of the mail server: {text}");
-                return reply.ToString();
-            }
-            throw new Exception("The answer of the mail server is too long.");
-        }
-
-        static int _failed = 0; // exit code 1 if a connection or a certificate could not be read
-
-        static void ShowTCPCertificate(string host, int port, int timeout = 2000, Action<NetworkStream> beforeTls = null)
-        {
-            TcpClient client = new TcpClient();
-
+            var client = new TcpClient();
             try
             {
-                if (client.ConnectAsync(host, port).Wait(timeout)) // 2000ms timeout
+                if (!client.ConnectAsync(hostName, port).Wait(timeout))
                 {
-                    client.ReceiveTimeout = client.SendTimeout = 10000;
-                    beforeTls?.Invoke(client.GetStream());
-                    using (SslStream sslStream = new SslStream(client.GetStream(), false, new RemoteCertificateValidationCallback(ValidateServerCertificate), null,EncryptionPolicy.RequireEncryption))
-                    {
-                        
-                        try
-                        {
-                            //sslStream.SslProtocol = System.Security.Authentication.SslProtocols.Tls13;
-                            //sslStream.AuthenticateAsClient(host,null,System.Security.Authentication.SslProtocols.Tls11, false);
-                            sslStream.AuthenticateAsClient(host);
-                            // do nothing with the data
-                        }
-                        catch (Exception ex)
-                        {
-                            ConsoleHelper.WriteError(ex);
-                            if (ex.InnerException != null)
-                                ConsoleHelper.WriteError(ex.InnerException);
-                            _failed = 1;
-                        }
-                    }
-                }
-                else
-                {
-                    ConsoleHelper.WriteError($"Timeout connecting to {host}:{port.ToString()}");
-                    _failed = 1;
+                    client.Dispose();
+                    throw new CertyError($"Timeout connecting to {hostName}:{port}.");
                 }
             }
-            catch (Exception ex)
+            catch (AggregateException ex) when (ex.InnerException is SocketException se)
             {
-                _failed = 1;
-                ConsoleHelper.WriteError(ex);
-                if (ex.InnerException != null)
-                    ConsoleHelper.WriteError(ex.InnerException);
+                client.Dispose();
+                throw new CertyError($"Cannot connect to {hostName}:{port}: {se.Message}");
+            }
+            client.ReceiveTimeout = timeout;
+            client.SendTimeout = timeout;
+            return client.GetStream();
+        }
+
+        /// <summary>HTTPS through the system proxy: connects to the proxy and asks it for a tunnel with CONNECT.</summary>
+        static Stream ConnectThroughProxy(string hostName, int port, int timeout, bool noProxy)
+        {
+            Uri target = new Uri($"https://{hostName}:{port}");
+            Uri proxyUri = null;
+            if (!noProxy)
+            {
+                var proxy = WebRequest.GetSystemWebProxy();
+                if (!proxy.IsBypassed(target))
+                    proxyUri = proxy.GetProxy(target);
+            }
+            if (proxyUri == null || proxyUri == target)
+                return Connect(hostName, port, timeout);
+
+            Console.Error.WriteLine($"Using proxy: {proxyUri}".Pastel(ColorTheme.Comment));
+            var stream = Connect(proxyUri.Host, proxyUri.Port, timeout);
+            var request = Encoding.ASCII.GetBytes($"CONNECT {hostName}:{port} HTTP/1.1\r\nHost: {hostName}:{port}\r\nProxy-Connection: keep-alive\r\n\r\n");
+            stream.Write(request, 0, request.Length);
+
+            string status = ReadLine(stream);
+            if (!status.Contains(" 200"))
+                throw new CertyError($"The proxy refused the connection: {status}");
+            while (ReadLine(stream).Length > 0) { } // headers of the answer
+            return stream;
+        }
+
+        /// <summary>SMTP with STARTTLS: the connection starts unencrypted and is switched to TLS.</summary>
+        static Stream ConnectSmtp(string hostName, int port, int timeout)
+        {
+            var stream = Connect(hostName, port, timeout);
+
+            Expect(stream, "220", "greeting");
+            SendLine(stream, "EHLO certy.local");
+            string capabilities = ReadSmtpReply(stream, "250", "EHLO");
+            if (!capabilities.Contains("STARTTLS", StringComparison.OrdinalIgnoreCase))
+                throw new CertyError("The server does not offer STARTTLS.");
+            SendLine(stream, "STARTTLS");
+            Expect(stream, "220", "STARTTLS");
+            return stream;
+        }
+
+        static void SendLine(Stream stream, string line)
+        {
+            var data = Encoding.ASCII.GetBytes(line + "\r\n");
+            stream.Write(data, 0, data.Length);
+        }
+
+        // reads byte by byte: after STARTTLS nothing of the TLS handshake may be swallowed by a buffer
+        static string ReadLine(Stream stream)
+        {
+            var sb = new StringBuilder();
+            int b;
+            while ((b = stream.ReadByte()) >= 0)
+            {
+                if (b == '\n')
+                    break;
+                if (b != '\r')
+                    sb.Append((char)b);
+                if (sb.Length > 8192)
+                    throw new CertyError("The server answer is too long.");
+            }
+            if (b < 0 && sb.Length == 0)
+                throw new CertyError("The server closed the connection.");
+            return sb.ToString();
+        }
+
+        static string ReadSmtpReply(Stream stream, string code, string what)
+        {
+            var all = new StringBuilder();
+            while (true)
+            {
+                string line = ReadLine(stream);
+                all.AppendLine(line);
+                if (!line.StartsWith(code))
+                    throw new CertyError($"Unexpected answer to {what}: {line}");
+                if (line.Length < 4 || line[3] != '-')
+                    return all.ToString();
+            }
+        }
+
+        static void Expect(Stream stream, string code, string what) => ReadSmtpReply(stream, code, what);
+
+        static List<Org.BouncyCastle.X509.X509Certificate> FetchChain(Stream stream, string serverName)
+        {
+            var collector = new CertificateCollector(serverName);
+            try
+            {
+                var protocol = new TlsClientProtocol(stream);
+                try
+                {
+                    protocol.Connect(collector);
+                }
+                catch (Exception) when (collector.Chain.Count > 0)
+                {
+                    // the certificates are there, aborting the handshake after them is intended
+                }
+            }
+            catch (Exception ex) when (ex is TlsException or IOException)
+            {
+                throw new CertyError($"TLS handshake failed: {ex.Message}");
             }
             finally
             {
-                client.Close();
+                stream.Dispose();
             }
 
+            if (collector.Chain.Count == 0)
+                throw new CertyError("The server did not send a certificate.");
+
+            var parser = new X509CertificateParser();
+            return collector.Chain.Select(der => parser.ReadCertificate(der)).ToList();
         }
 
+        // ---- output --------------------------------------------------------------------------
 
-        static async Task ShowHTTPCertificate(string URL, int? port)
+        static void Show(List<Org.BouncyCastle.X509.X509Certificate> chain)
         {
-            var builder = new UriBuilder(URL.Contains("://") ? URL : "https://" + URL);
-            if (builder.Scheme != "https")
-                throw new Exception($"Only https has a certificate, not {builder.Scheme}.");
-            if (port.HasValue)
-                builder.Port = port.Value;
-            Uri EndPoint = builder.Uri;
+            bool pem = cmd.HasFlag("pem");
+            bool showChain = cmd.HasFlag("chain");
+            bool extended = cmd.HasFlag("extended");
 
-            //HttpWebRequest httpWReq = (HttpWebRequest)WebRequest.Create(EndPoint);
-            //var p = WebRequest.DefaultWebProxy;
+            if (showChain && !pem)
+                Console.WriteLine("Certificate:\n".Pastel(HeaderColor));
 
-            //string proxy = GetProxyForUrlStatic(EndPoint);
+            PrintCertificate(chain[0], extended, checkHost: true);
 
-            //if (proxy != null)
-            //    Console.Error.WriteLine($"Using proxy: {proxy}");
-
-
-            var handler = new HttpClientHandler
+            if (showChain && chain.Count > 1)
             {
-                // Use system proxy settings
-                UseProxy = !cmd["no-proxy"].Bool,
-                // Use default credentials for proxy authentication if required
-                UseDefaultCredentials = true
-            };
+                if (!pem)
+                    Console.WriteLine("\nChain:".Pastel(HeaderColor));
+                for (int i = 1; i < chain.Count; i++)
+                {
+                    if (!pem)
+                        Console.WriteLine($"\n#{i + 1}".Pastel(HeaderColor));
+                    PrintCertificate(chain[i], extended, checkHost: false);
+                }
+            }
 
-            handler.ServerCertificateCustomValidationCallback = ValidateServerCertificate;
-            HttpClient client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(15) };
+            if (showChain && !pem)
+            {
+                Console.WriteLine();
+                for (int i = 0; i < chain.Count; i++)
+                    Console.WriteLine($"{("#" + (i + 1)).PadRight(4)} {ChainLink(chain, i)}");
+            }
+        }
+
+        // is the certificate signed by the next one of the chain? (what the server sends is not always complete)
+        static string ChainLink(List<Org.BouncyCastle.X509.X509Certificate> chain, int i)
+        {
+            var cert = chain[i];
+            string name = CommonName(cert.SubjectDN);
+            if (cert.IssuerDN.Equivalent(cert.SubjectDN))
+            {
+                bool selfSigned = Verify(cert, cert);
+                return $"{name} is self-signed{(selfSigned ? "" : " (the signature does not match)".Pastel(Bad))}".Replace("is self-signed", "is self-signed".Pastel(Warn));
+            }
+            if (i + 1 >= chain.Count)
+                return $"{name} {"is issued by".Pastel(ColorTheme.Comment)} {CommonName(cert.IssuerDN)} {"(not sent by the server)".Pastel(Warn2)}";
+            return Verify(cert, chain[i + 1])
+                ? $"{name} {"is signed by".Pastel(Good)} #{i + 2}"
+                : $"{name} {"is NOT signed by".Pastel(Bad)} #{i + 2}";
+        }
+
+        static bool Verify(Org.BouncyCastle.X509.X509Certificate cert, Org.BouncyCastle.X509.X509Certificate issuer)
+        {
             try
             {
-                HttpResponseMessage response = await client.GetAsync(EndPoint);
+                cert.Verify(issuer.GetPublicKey());
+                return true;
             }
-            catch (Exception ex) when (ex is HttpRequestException || ex is TaskCanceledException)
+            catch (Exception ex) when (ex is InvalidKeyException or CertificateException or SignatureException or ArgumentException or NotSupportedException)
             {
-                _failed = 1;
-                ConsoleHelper.WriteError(ex);
-                if (ex.InnerException != null)
-                    ConsoleHelper.WriteError(ex.InnerException);
-            }
-            handler.Dispose();
-            client.Dispose();
-        }
-
-        public static string GetProxyForUrlStatic(string url)
-        {
-           // WebProxy proxy = (WebProxy)WebProxy.GetDefaultProxy();
-           var proxy = System.Net.WebRequest.GetSystemWebProxy();
-
-            Uri resource = new Uri(url);
-            // Display the proxy's properties.
-            //DisplayProxyProperties(proxy);
-
-            // See what proxy is used for the resource.
-            Uri resourceProxy = proxy.GetProxy(resource);
-
-            // Test to see whether a proxy was selected.
-            if (resourceProxy == null || resourceProxy == resource)
-            {
-                return null;
-            }
-            else
-            {
-                return resourceProxy.ToString();
-            }
-        }
-
-        public static bool ValidateServerCertificate(object sender, X509Certificate certificate, X509Chain chain, SslPolicyErrors sslPolicyErrors)
-        {
-            if (certificate == null || chain == null)
                 return false;
-
-
-
-            if(cmd.HasFlag("chain") && !cmd.HasFlag("pem"))
-                Console.WriteLine($"Certificate:\n".Pastel(HeaderColor));
-
-            X509Certificate2 X5092 = new X509Certificate2(certificate);
-
-            // Certificate
-            PrintCertificateInfo(X5092, cmd.HasFlag("extended"));
-
-            if(cmd.HasFlag("chain"))
-            // Chain
-            if (chain.ChainElements.Count > 0)
-            {
-                int chainCount = 2;
-                if (!cmd.HasFlag("pem"))
-                    Console.WriteLine($"\nChain:".Pastel(HeaderColor));
-
-                foreach (var c in chain.ChainElements.Skip(1))
-                {
-                    if (!cmd.HasFlag("pem")) Console.WriteLine($"\n#{chainCount++}".Pastel(HeaderColor));
-                    PrintCertificateInfo(c.Certificate, cmd.HasFlag("extended"));
-                }
             }
-
-            ;
-            return true;
         }
 
-        static void PrintCertificateInfo(X509Certificate2 X5092, bool extendedInformations = false) {
+        static string CommonName(Org.BouncyCastle.Asn1.X509.X509Name name)
+        {
+            var values = name.GetValueList(Org.BouncyCastle.Asn1.X509.X509Name.CN);
+            return values.Count > 0 ? string.Join(", ", values.Cast<object>()) : name.ToString();
+        }
 
+        static string Pem(Org.BouncyCastle.X509.X509Certificate cert)
+        {
+            string base64 = Convert.ToBase64String(cert.GetEncoded());
+            var sb = new StringBuilder("-----BEGIN CERTIFICATE-----\n");
+            for (int i = 0; i < base64.Length; i += 64)
+                sb.Append(base64, i, Math.Min(64, base64.Length - i)).Append('\n');
+            return sb.Append("-----END CERTIFICATE-----").ToString();
+        }
+
+        static void PrintCertificate(Org.BouncyCastle.X509.X509Certificate cert, bool extended, bool checkHost)
+        {
             if (cmd.HasFlag("pem"))
             {
-                string PEM = X5092.ExportCertificatePem();
-                Console.WriteLine(PEM);
+                Console.WriteLine(Pem(cert));
                 return;
             }
-            
+
             int maxDescLength = ConsoleHelper.Width - 2;
             int padding = 21;
-            var ecdsa = X5092.GetECDsaPublicKey();
-            var rsa = X5092.GetRSAPublicKey();
-            var dsa = X5092.GetDSAPublicKey();
 
-            string keyAlgo = "";
-            int bits = 0;
-            string keyAlgoString = "";
-            string bitsString = "";
-
-            DateTime notBefore = X5092.NotBefore;
-            DateTime notAfter = X5092.NotAfter;
-
-            string cn = X5092.GetNameInfo(X509NameType.SimpleName, false);
-            string keystring = "";
-
-            //string notBeforeString = "";
-            //string notAfterString = "";
-
-
-            if (ecdsa != null)
-            {
-                keyAlgo = "ECDSA";
-                bits = ecdsa.KeySize;
-            }
-            else if (rsa != null)
-            {
-                keyAlgo = rsa.KeyExchangeAlgorithm;
-                bits = rsa.KeySize;
-            }
-            else if (dsa != null)
-            {
-                keyAlgo = dsa.KeyExchangeAlgorithm;
-                bits = dsa.KeySize;
-            }
-
-
-
-
-            //SAN
-            var SAN = X5092.Extensions["2.5.29.17"];
-
-            
-
-            ConsoleHelper.WriteSplittedKeyValue("Common names: ".Pastel(HeaderColor2), cn, maxDescLength, padding);
+            // subject names
+            ConsoleHelper.WriteSplittedKeyValue("Common names: ".Pastel(HeaderColor2), CommonName(cert.SubjectDN), maxDescLength, padding);
             Console.WriteLine();
 
-            if (SAN != null)
+            var sans = GetAlternativeNames(cert);
+            if (sans.Count > 0)
             {
-                //File.WriteAllBytes("2.5.29.17.dmp", SAN.RawData);
-                //Console.WriteLine($"{SAN.Oid.FriendlyName} ({SAN.Oid.Value}):".Pastel(HeaderColor2));
-
-                List<string> str_sans = new List<string>();
-                foreach (var san in ParseSubjectAltName(SAN.RawData))
+                var colored = new List<string>();
+                foreach (var (type, value) in sans)
                 {
-
-                    if (san.SanType == SANType.dNSName)
-                    {
-                        if (InetHelper.IsFqdn(san.Value))
-                            str_sans.Add($"{san.Value.Pastel(GoodColor)}{(extendedInformations ? " (DNS)" : "")}");
-                        else
-                            str_sans.Add($"{san.Value.Pastel(WarnColor2)}{(extendedInformations ? " (DNS)" : "")}");
-                    }
-                    else if (san.SanType == SANType.IPAddress)
-                    {
-                        str_sans.Add($"{san.Value.Pastel(BadColor)}{(extendedInformations ? " (IP)" : "")}");
-                    }
+                    string label = extended ? $" ({SanTypeNames[type]})" : "";
+                    if (type == 2) // dNSName
+                        colored.Add($"{value.Pastel(InetHelper.IsFqdn(value.TrimStart('*', '.')) ? Good : Warn2)}{label}");
                     else
-                    {
-                        str_sans.Add($"{san.Value.Pastel(BadColor)}{(extendedInformations ? $" ({san.SanType.ToString()})" : "")}");
-                    }
+                        colored.Add($"{value.Pastel(Bad)}{label}");
                 }
-                ConsoleHelper.WriteSplittedKeyValue("Alternate names: ".Pastel(HeaderColor2), str_sans.ToArray(), ", ", maxDescLength, padding);
+                ConsoleHelper.WriteSplittedKeyValue("Alternate names: ".Pastel(HeaderColor2), colored.ToArray(), ", ", maxDescLength, padding);
                 Console.WriteLine();
             }
 
-            Console.Write($"Issuer: ".PadRight(padding).Pastel(HeaderColor2));
-            ConsoleHelper.WriteSplittedText(X5092.GetNameInfo(X509NameType.SimpleName, true), maxDescLength, "", 0, ColorTheme.Text);
+            if (checkHost && !string.IsNullOrEmpty(host))
+            {
+                Console.Write("Host name:".PadRight(padding).Pastel(HeaderColor2));
+                Console.WriteLine(MatchesHost(cert, sans, host)
+                    ? $"{"matches".Pastel(Good)} {host}"
+                    : $"{"does NOT match".Pastel(Bad)} {host}");
+            }
+
+            Console.Write("Issuer: ".PadRight(padding).Pastel(HeaderColor2));
+            ConsoleHelper.WriteSplittedText(CommonName(cert.IssuerDN), maxDescLength, "", 0, ColorTheme.Text);
             Console.WriteLine();
 
+            // public key
+            var (keyAlgo, bits, detail) = DescribePublicKey(cert);
+            Console.Write("Public key:".PadRight(padding).Pastel(HeaderColor2));
+            Console.WriteLine($"{ColorKeyAlgorithm(keyAlgo)}{(detail != null ? " " + detail : "")}, {ColorKeySize(keyAlgo, bits)} bits");
 
-            Console.Write($"Public key:".PadRight(padding).Pastel(HeaderColor2));
+            Console.Write("Serial number:".PadRight(padding).Pastel(HeaderColor2));
+            Console.WriteLine(cert.SerialNumber.ToString(16).ToLowerInvariant());
 
-
-
-            if (keyAlgo == "RSA")
+            byte[] der = cert.GetEncoded();
+            Console.Write("Thumbprint:".PadRight(padding).Pastel(HeaderColor2));
+            Console.WriteLine(Convert.ToHexString(SHA1.HashData(der)).ToLowerInvariant());
+            if (extended)
             {
-                keyAlgoString = keyAlgo.Pastel(WarnColor);
-                if (bits < 2048)
-                    bitsString = bits.ToString().Pastel(BadColor);
-                else if (bits < 3072)
-                    bitsString = bits.ToString().Pastel(WarnColor2);
-                else
-                    bitsString = bits.ToString().Pastel(GoodColor);
-            }
-            else if (keyAlgo == "ECDSA")
-            {
-                bitsString = bits.ToString().Pastel(GoodColor);
-                keyAlgoString = keyAlgo.Pastel(GoodColor);
-            }
-            else
-            {
-                bitsString = bits.ToString().Pastel(BadColor2);
-                keyAlgoString = keyAlgo.Pastel(BadColor);
+                Console.Write("Thumbprint (SHA-256):".PadRight(padding).Pastel(HeaderColor2));
+                Console.WriteLine(Convert.ToHexString(SHA256.HashData(der)).ToLowerInvariant());
             }
 
-            Console.WriteLine($"{keyAlgoString}, {bitsString} bits");
+            Console.Write("Signature algorithm:".PadRight(padding).Pastel(HeaderColor2));
+            Console.WriteLine(ColorSignature(cert.SigAlgName, extended ? cert.SigAlgOid : null));
 
+            DateTime notBefore = cert.NotBefore.ToLocalTime();
+            DateTime notAfter = cert.NotAfter.ToLocalTime();
 
-            Console.Write($"Serial number:".PadRight(padding).Pastel(HeaderColor2));
-            Console.WriteLine($"{X5092.SerialNumber.ToLower()}");
-
-            Console.Write($"Thumbprint:".PadRight(padding).Pastel(HeaderColor2));
-            Console.WriteLine($"{X5092.Thumbprint.ToLower()}");
-            Console.Write($"Signature Algorhitm:".PadRight(padding).Pastel(HeaderColor2));
-            Console.WriteLine($"{X5092.SignatureAlgorithm.FriendlyName}");
-
-            Console.Write($"Not before:".PadRight(padding).Pastel(HeaderColor2));
-
-
+            Console.Write("Not before:".PadRight(padding).Pastel(HeaderColor2));
             if (notBefore > DateTime.Now)
-                Console.WriteLine($"{notBefore.ToShortDateString().Pastel(BadColor)} {notBefore.ToShortTimeString().Pastel(BadColor2)}");
+                Console.WriteLine($"{notBefore.ToShortDateString().Pastel(Bad)} {notBefore.ToShortTimeString().Pastel(Bad2)}  {"(not valid yet)".Pastel(Bad)}");
             else
                 Console.WriteLine($"{notBefore.ToShortDateString().Pastel(ColorTheme.Default1)} {notBefore.ToShortTimeString().Pastel(ColorTheme.Default2)}");
 
-            Console.Write($"Not after:".PadRight(padding).Pastel(HeaderColor2));
+            Console.Write("Not after:".PadRight(padding).Pastel(HeaderColor2));
             if (notAfter < DateTime.Now)
-                Console.WriteLine($"{notAfter.ToShortDateString().Pastel(BadColor)} {notAfter.ToShortTimeString().Pastel(BadColor2)}");
+                Console.WriteLine($"{notAfter.ToShortDateString().Pastel(Bad)} {notAfter.ToShortTimeString().Pastel(Bad2)}  {"(expired)".Pastel(Bad)}");
             else if (notAfter < DateTime.Now.AddDays(30))
-                Console.WriteLine($"{notAfter.ToShortDateString().Pastel(WarnColor)} {notAfter.ToShortTimeString().Pastel(WarnColor2)}");
+                Console.WriteLine($"{notAfter.ToShortDateString().Pastel(Warn)} {notAfter.ToShortTimeString().Pastel(Warn2)}  {$"({(int)(notAfter - DateTime.Now).TotalDays} days left)".Pastel(Warn)}");
             else
                 Console.WriteLine($"{notAfter.ToShortDateString().Pastel(ColorTheme.Default1)} {notAfter.ToShortTimeString().Pastel(ColorTheme.Default2)}");
 
-            /*
-            Console.WriteLine($"Not Before:                 {X5092.NotBefore.ToLongDateString()} {X5092.NotBefore.ToLongTimeString()}");
-            Console.WriteLine($"Not After:                  {X5092.NotAfter.ToLongDateString()} {X5092.NotAfter.ToLongTimeString()}");
-            */
+            if (!extended)
+                return;
 
+            Console.Write("Subject:".PadRight(padding).Pastel(HeaderColor2));
+            ConsoleHelper.WriteSplittedText(cert.SubjectDN.ToString(), maxDescLength, "", 0, ColorTheme.Text);
+            Console.WriteLine();
 
+            Console.Write("Issuer (DN):".PadRight(padding).Pastel(HeaderColor2));
+            ConsoleHelper.WriteSplittedText(cert.IssuerDN.ToString(), maxDescLength, "", 0, ColorTheme.Text);
+            Console.WriteLine();
 
-            if (extendedInformations)
+            Console.Write("Version:".PadRight(padding).Pastel(HeaderColor2));
+            Console.WriteLine($"{cert.Version}");
+
+            string usage = DescribeKeyUsage(cert);
+            if (usage != null)
             {
-                Console.Write($"Subject:".Pastel(HeaderColor2));
-                ConsoleHelper.WriteSplittedText(X5092.SubjectName.Name, maxDescLength, "", padding - 8, ColorTheme.Text);
-                Console.WriteLine();
+                Console.Write("Key usage:".PadRight(padding).Pastel(HeaderColor2));
+                Console.WriteLine(usage);
+            }
+            var eku = SafeExtendedKeyUsage(cert);
+            if (eku.Count > 0)
+            {
+                Console.Write("Extended key usage:".PadRight(padding).Pastel(HeaderColor2));
+                Console.WriteLine(string.Join(", ", eku));
+            }
+            int ca = cert.GetBasicConstraints();
+            Console.Write("CA:".PadRight(padding).Pastel(HeaderColor2));
+            Console.WriteLine(ca >= 0 ? $"{"yes".Pastel(Warn)}{(ca == int.MaxValue ? "" : $", path length {ca}")}" : "no");
 
-                Console.Write($"Issuer (CN):".Pastel(HeaderColor2));
-                ConsoleHelper.WriteSplittedText(X5092.Issuer, maxDescLength, "", padding - 12, ColorTheme.Text);
-                Console.WriteLine();
+            Console.WriteLine("\nPublic key (binary):".Pastel(HeaderColor2));
+            SimpleHexDump(cert.CertificateStructure.SubjectPublicKeyInfo.PublicKey.GetBytes());
 
-                Console.WriteLine($"\nPublic key (binary):".Pastel(HeaderColor2));
-                SimpleHexDump(X5092.GetPublicKey());
+            foreach (string oid in cert.GetCriticalExtensionOids().Concat(cert.GetNonCriticalExtensionOids()).OrderBy(o => o, StringComparer.Ordinal))
+            {
+                if (oid == "2.5.29.17") // alternate names are shown above
+                    continue;
+                bool critical = cert.GetCriticalExtensionOids().Contains(oid);
+                Console.WriteLine($"\n{ExtensionName(oid)} ({oid}){(critical ? " critical" : "")}:".Pastel(HeaderColor2));
+                var value = cert.GetExtensionValue(new DerObjectIdentifier(oid));
+                SimpleHexDump(value?.GetOctets());
+            }
 
-                foreach (var ext in X5092.Extensions)
+            Console.WriteLine("\nPEM:".Pastel(HeaderColor2));
+            Console.WriteLine(Pem(cert));
+        }
+
+        // ---- certificate details -------------------------------------------------------------
+
+        static List<(int Type, string Value)> GetAlternativeNames(Org.BouncyCastle.X509.X509Certificate cert)
+        {
+            var result = new List<(int, string)>();
+            try
+            {
+                var names = cert.GetSubjectAlternativeNames();
+                if (names == null)
+                    return result;
+                foreach (var entry in names)
                 {
-                    if (ext.Oid.Value != "2.5.29.17")
+                    int type = Convert.ToInt32(entry[0]);
+                    string value = entry[1] switch
                     {
-                        Console.WriteLine($"\n{ext.Oid.FriendlyName} ({ext.Oid.Value}):".Pastel(HeaderColor2));
-                        SimpleHexDump(ext.RawData, "", 16);
-                    }
-                    //Console.WriteLine($"   {ext.}:");
+                        string s => s,
+                        Asn1Encodable asn1 => asn1.ToString(),
+                        _ => entry[1]?.ToString() ?? "",
+                    };
+                    result.Add((Math.Clamp(type, 0, SanTypeNames.Length - 1), value));
                 }
-                string PEM = X5092.ExportCertificatePem();
-                Console.WriteLine($"\nPEM:".Pastel(HeaderColor2));
-                Console.WriteLine(PEM);
-
             }
-            // extended information
-            //Console.WriteLine($"Version:                    {X5092.Version}");
-            /*
-                foreach (var ext in X5092.Extensions)
+            catch (Exception ex) when (ex is CertificateParsingException or InvalidCastException or ArgumentException)
             {
-                // System.Security.Cryptography.X509Certificates.X509KeyUsageExtension
-                // System.Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension
-
-                Console.WriteLine($"{ext.Oid.FriendlyName} ({ext.Oid.Value})");
-
-                if (ext.GetType() == typeof(System.Security.Cryptography.X509Certificates.X509KeyUsageExtension))
-                {
-                    Console.WriteLine($"{GetExtensionContentString(ext)}");
-                }
-                else if (ext.GetType() == typeof(System.Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension))
-                {
-                    Console.WriteLine($"{GetExtensionContentString(ext)}");
-                }
-                else if (ext.GetType() == typeof(System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension))
-                {
-                    Console.WriteLine($"{GetExtensionContentString(ext)}");
-                }
-                else if (ext.GetType() == typeof(System.Security.Cryptography.X509Certificates.X509SubjectKeyIdentifierExtension))
-                {
-                    Console.WriteLine($"{GetExtensionContentString(ext)}");
-                }
-                else if (ext.Oid.Value == "2.5.29.17") // Alternativer Antragstellername
-                {
-                    Console.WriteLine($"{GetExtensionContentString(ext)}");
-                    
-                    ;
-                    SimpleHexDump(ext.RawData);
-                    File.WriteAllBytes("2.5.29.17.dmp", ext.RawData);
-                    
-                }
-                else
-                {
-                    Console.WriteLine($"{GetExtensionContentString(ext)}"); ;
-                }
-
-                *
-
-                //DumpProperties(ext, "   ");
-                ;
-                //Console.WriteLine(ext.)
-            }
-
-            /*
-            Console.WriteLine("--- DUMP ---");
-            DumpProperties(X5092);
-            Console.WriteLine("--- DUMP ---");
-            */
-        }
-
-        static void GetExtensionContent(X509Extension ext)
-        {
-
-            ;
-
-        }
-
-        static string GetExtensionContentString(X509Extension ext, bool MultiLine = true)
-        {
-
-            var data = new AsnEncodedData(ext.Oid, ext.RawData).Format(true);
-            return data;
-        }
-
-
-
-
-        static void DumpProperties(object obj, string prefix = "")
-        {
-            foreach (PropertyDescriptor descriptor in TypeDescriptor.GetProperties(obj))
-            {
-                string name = descriptor.Name;
-                object value = descriptor.GetValue(obj);
-                Console.WriteLine(prefix + "{0} = \"{1}\"", name, value);
-            }
-        }
-
-        // https://oidref.com/2.5.29.17
-        static List<SAN> ParseSubjectAltName(byte[] rawData)
-        {
-            List<SAN> result = new List<SAN>();
-            // SEQUENCE OF GeneralName, the tag number is the type
-            var names = new AsnReader(rawData, AsnEncodingRules.DER).ReadSequence();
-            while (names.HasData)
-            {
-                var tag = names.PeekTag();
-                var sanType = (SANType)tag.TagValue;
-                byte[] content = names.PeekContentBytes().ToArray();
-                names.ReadEncodedValue();
-
-                string sanValue;
-                if (sanType == SANType.IPAddress && (content.Length == 4 || content.Length == 16))
-                    sanValue = new IPAddress(content).ToString();
-                else if (sanType == SANType.dNSName || sanType == SANType.rfc822Name || sanType == SANType.uniformResourceIdentifier)
-                    sanValue = Encoding.ASCII.GetString(content);
-                else
-                    sanValue = Convert.ToHexString(content).ToLower();
-                result.Add(new SAN(sanType, sanValue));
+                // an unreadable extension must not stop the output
             }
             return result;
+        }
+
+        static bool MatchesHost(Org.BouncyCastle.X509.X509Certificate cert, List<(int Type, string Value)> sans, string hostName)
+        {
+            bool isIp = IPAddress.TryParse(hostName, out var ip);
+            if (isIp)
+                return sans.Any(s => s.Type == 7 && IPAddress.TryParse(s.Value, out var other) && other.Equals(ip));
+
+            var dnsNames = sans.Where(s => s.Type == 2).Select(s => s.Value).ToList();
+            if (dnsNames.Count == 0) // without alternate names the common name counts
+                dnsNames = CommonName(cert.SubjectDN).Split(", ").ToList();
+
+            return dnsNames.Any(pattern => NameMatches(pattern, hostName));
+        }
+
+        static bool NameMatches(string pattern, string hostName)
+        {
+            pattern = pattern.ToLowerInvariant();
+            hostName = hostName.ToLowerInvariant().TrimEnd('.');
+            if (!pattern.StartsWith("*."))
+                return pattern == hostName;
+            // a wildcard stands for exactly one label
+            int dot = hostName.IndexOf('.');
+            return dot > 0 && hostName[(dot + 1)..] == pattern[2..];
+        }
+
+        static (string Algorithm, int Bits, string Detail) DescribePublicKey(Org.BouncyCastle.X509.X509Certificate cert)
+        {
+            var info = cert.CertificateStructure.SubjectPublicKeyInfo;
+            try
+            {
+                switch (PublicKeyFactory.CreateKey(info))
+                {
+                    case RsaKeyParameters rsa:
+                        return ("RSA", rsa.Modulus.BitLength, null);
+                    case ECPublicKeyParameters ec:
+                        string curve = null;
+                        if (info.Algorithm.Parameters is DerObjectIdentifier curveOid)
+                            curve = ECNamedCurveTable.GetName(curveOid);
+                        return ("ECDSA", ec.Parameters.Curve.FieldSize, curve != null ? $"({curve})" : null);
+                    case DsaPublicKeyParameters dsa:
+                        return ("DSA", dsa.Parameters.P.BitLength, null);
+                    case Ed25519PublicKeyParameters:
+                        return ("Ed25519", 256, null);
+                    case Ed448PublicKeyParameters:
+                        return ("Ed448", 456, null);
+                    case DHPublicKeyParameters dh:
+                        return ("DH", dh.Parameters.P.BitLength, null);
+                    case ElGamalPublicKeyParameters eg:
+                        return ("ElGamal", eg.Parameters.P.BitLength, null);
+                }
+            }
+            catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or InvalidOperationException)
+            {
+                // an algorithm BouncyCastle does not know: the object identifier is shown instead
+            }
+            return (info.Algorithm.Algorithm.Id, info.PublicKey.GetBytes().Length * 8, null);
+        }
+
+        static string ColorKeyAlgorithm(string algo) => algo switch
+        {
+            "RSA" => algo.Pastel(Warn),
+            "ECDSA" or "Ed25519" or "Ed448" => algo.Pastel(Good),
+            _ => algo.Pastel(Bad),
+        };
+
+        static string ColorKeySize(string algo, int bits)
+        {
+            if (algo == "RSA" || algo == "DSA" || algo == "DH" || algo == "ElGamal")
+                return bits < 2048 ? bits.ToString().Pastel(Bad) : bits < 3072 ? bits.ToString().Pastel(Warn2) : bits.ToString().Pastel(Good);
+            if (algo == "ECDSA")
+                return bits < 224 ? bits.ToString().Pastel(Bad) : bits.ToString().Pastel(Good);
+            return algo.StartsWith("Ed") ? bits.ToString().Pastel(Good) : bits.ToString().Pastel(Bad2);
+        }
+
+        static string ColorSignature(string name, string oid)
+        {
+            string upper = name.ToUpperInvariant();
+            string color = upper.StartsWith("MD2") || upper.StartsWith("MD5") || upper.StartsWith("SHA1WITH") || upper.StartsWith("SHA-1")
+                ? Bad
+                : Good;
+            return name.Pastel(color) + (oid != null ? $" ({oid})" : "");
+        }
+
+        static string DescribeKeyUsage(Org.BouncyCastle.X509.X509Certificate cert)
+        {
+            var usage = cert.GetKeyUsage();
+            if (usage == null)
+                return null;
+            string[] names = { "digitalSignature", "nonRepudiation", "keyEncipherment", "dataEncipherment", "keyAgreement", "keyCertSign", "cRLSign", "encipherOnly", "decipherOnly" };
+            var set = names.Where((n, i) => i < usage.Length && usage[i]).ToList();
+            return set.Count == 0 ? null : string.Join(", ", set);
+        }
+
+        static List<string> SafeExtendedKeyUsage(Org.BouncyCastle.X509.X509Certificate cert)
+        {
+            try
+            {
+                return (cert.GetExtendedKeyUsage() ?? new List<DerObjectIdentifier>()).Select(o => o.Id switch
+                {
+                    "1.3.6.1.5.5.7.3.1" => "serverAuth",
+                    "1.3.6.1.5.5.7.3.2" => "clientAuth",
+                    "1.3.6.1.5.5.7.3.3" => "codeSigning",
+                    "1.3.6.1.5.5.7.3.4" => "emailProtection",
+                    "1.3.6.1.5.5.7.3.8" => "timeStamping",
+                    "1.3.6.1.5.5.7.3.9" => "OCSPSigning",
+                    _ => o.Id,
+                }).ToList();
+            }
+            catch (Exception ex) when (ex is CertificateParsingException or ArgumentException)
+            {
+                return new List<string>();
+            }
+        }
+
+        static string ExtensionName(string oid) => oid switch
+        {
+            "2.5.29.9" => "Subject Directory Attributes",
+            "2.5.29.14" => "Subject Key Identifier",
+            "2.5.29.15" => "Key Usage",
+            "2.5.29.17" => "Subject Alternative Name",
+            "2.5.29.18" => "Issuer Alternative Name",
+            "2.5.29.19" => "Basic Constraints",
+            "2.5.29.30" => "Name Constraints",
+            "2.5.29.31" => "CRL Distribution Points",
+            "2.5.29.32" => "Certificate Policies",
+            "2.5.29.35" => "Authority Key Identifier",
+            "2.5.29.37" => "Extended Key Usage",
+            "1.3.6.1.5.5.7.1.1" => "Authority Information Access",
+            "1.3.6.1.5.5.7.1.12" => "Logotype",
+            "1.3.6.1.4.1.11129.2.4.2" => "Signed Certificate Timestamps",
+            "1.3.6.1.4.1.311.20.2" => "Certificate Template Name",
+            "1.3.6.1.4.1.311.21.7" => "Certificate Template",
+            _ => "Extension",
+        };
+
+        // ---- help and hex dump ---------------------------------------------------------------
+
+        static void ShowHelp()
+        {
+            Console.WriteLine($"certy, {ConsoleHelper.GetVersionString(ColorTheme.Default1, ColorTheme.Default2)}");
+            Console.WriteLine($"Usage: {AppDomain.CurrentDomain.FriendlyName} [Options] {{[--host|-h] host[:port] [--port|-p]}}");
+            Console.WriteLine("Shows the certificate of a server. Certificates are read with BouncyCastle, nothing is validated.");
+            Console.WriteLine("Options:");
+            foreach (CmdOption c in cmd.OrderBy(x => x.Name))
+            {
+                string l = $"  --{c.Name}".Pastel(ColorTheme.Default1)
+                    + (!string.IsNullOrEmpty(c.ShortName) ? $", {("-" + c.ShortName).Pastel(ColorTheme.Default1)}" : "")
+                    + (c.Parameters.Count > 0 && c.CmdType != CmdCommandTypes.FLAG
+                        ? " <" + string.Join(", ", c.Parameters.Select(x => x.Type.ToString().ToLower().Pastel(ColorTheme.Default2)).ToArray()) + ">"
+                        : "")
+                    + ": " + c.Description;
+                Console.WriteLine(l);
+            }
+            Console.WriteLine();
+            Console.WriteLine("Examples:");
+            Console.WriteLine("  certy example.org                  certificate of example.org:443");
+            Console.WriteLine("  certy mail.example.org -P smtp     STARTTLS on port 587");
+            Console.WriteLine("  certy 192.168.1.1 -p 8443 -c -e    chain and details of a device with its own certificate");
+            Console.WriteLine("  certy example.org --pem > ex.pem   the certificate as PEM");
         }
 
         public static void SimpleHexDump(byte[] bytes, string prefix = "", int bytesPerLine = 16)
@@ -647,64 +710,29 @@ namespace certy
                 Console.WriteLine("<null>");
                 return;
             }
-            int bytesLength = bytes.Length;
-
-            char[] HexChars = "0123456789ABCDEF".ToCharArray();
-
-            int firstHexColumn =
-                  8                   // 8 characters for the address
-                + 3;                  // 3 spaces
-
-            int firstCharColumn = firstHexColumn
-                + bytesPerLine * 3       // - 2 digit for the hexadecimal value and 1 space
-                + (bytesPerLine - 1) / 8 // - 1 extra space every 8 characters from the 9th
-                + 2;                  // 2 spaces 
-
-            int lineLength = firstCharColumn
-                + bytesPerLine           // - characters to show the ascii value
-                + Environment.NewLine.Length; // Carriage return and line feed (should normally be 2)
-
-            char[] line = (new String(' ', lineLength - Environment.NewLine.Length) + Environment.NewLine).ToCharArray();
-            int expectedLines = (bytesLength + bytesPerLine - 1) / bytesPerLine;
-            //StringBuilder result = new StringBuilder(expectedLines * lineLength);
-
-            for (int i = 0; i < bytesLength; i += bytesPerLine)
+            const string hex = "0123456789ABCDEF";
+            for (int i = 0; i < bytes.Length; i += bytesPerLine)
             {
-                line[0] = HexChars[(i >> 28) & 0xF];
-                line[1] = HexChars[(i >> 24) & 0xF];
-                line[2] = HexChars[(i >> 20) & 0xF];
-                line[3] = HexChars[(i >> 16) & 0xF];
-                line[4] = HexChars[(i >> 12) & 0xF];
-                line[5] = HexChars[(i >> 8) & 0xF];
-                line[6] = HexChars[(i >> 4) & 0xF];
-                line[7] = HexChars[(i >> 0) & 0xF];
-
-                int hexColumn = firstHexColumn;
-                int charColumn = firstCharColumn;
-
+                var line = new StringBuilder(prefix);
+                line.Append(i.ToString("X8")).Append("   ");
+                var text = new StringBuilder();
                 for (int j = 0; j < bytesPerLine; j++)
                 {
-                    if (j > 0 && (j & 7) == 0) hexColumn++;
-                    if (i + j >= bytesLength)
+                    if (j > 0 && j % 8 == 0)
+                        line.Append(' ');
+                    if (i + j < bytes.Length)
                     {
-                        line[hexColumn] = ' ';
-                        line[hexColumn + 1] = ' ';
-                        line[charColumn] = ' ';
+                        byte b = bytes[i + j];
+                        line.Append(hex[b >> 4]).Append(hex[b & 0xF]).Append(' ');
+                        text.Append(b < 32 || b > 126 ? '·' : (char)b);
                     }
                     else
                     {
-                        byte b = bytes[i + j];
-                        line[hexColumn] = HexChars[(b >> 4) & 0xF];
-                        line[hexColumn + 1] = HexChars[b & 0xF];
-                        line[charColumn] = (b < 32 ? '·' : (char)b);
+                        line.Append("   ");
                     }
-                    hexColumn += 3;
-                    charColumn++;
                 }
-                //result.Append(line);
-                Console.Write(prefix + new string(line));
+                Console.WriteLine(line + " " + text);
             }
-            //Console.WriteLine(result.ToString());
         }
     }
 }

@@ -12,4 +12,8 @@
     <ProjectReference Include="..\cross.core\cross.core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" />
+  </ItemGroup>
+
 </Project>

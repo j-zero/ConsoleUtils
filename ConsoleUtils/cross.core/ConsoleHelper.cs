@@ -310,39 +310,38 @@ public class ConsoleHelper
         return true;
     }
 
+    /// <summary>
+    /// Writes "key   value1, value2, ..." and wraps at <paramref name="length"/>; the following lines start at column <paramref name="offset"/>.
+    /// The position is calculated from the visible width, so it works with colors and when the output is redirected.
+    /// </summary>
     public static bool WriteSplittedKeyValue(string key, string[] values, string delimiter, int length, int offset)
     {
+        string spaces = new string(' ', offset);
+        int keyWidth = key.VisibleLength();
+        Console.Write(key + new string(' ', Math.Max(0, offset - keyWidth)));
+        int pos = Math.Max(offset, keyWidth);
 
-        string unwrapped_key = key.Plain();
-
-        string spaces = "".PadLeft(offset, ' ');
-        string first_line_spaces = "".PadLeft(offset - unwrapped_key.Length, ' ');
-
-        int start_pos = Console.CursorLeft;
-        Console.Write(key + first_line_spaces);
-        int start_value_pos = Console.CursorLeft;
-
-        for(int i = 0; i < values.Length; i++)
+        for (int i = 0; i < values.Length; i++)
         {
-            int cur_pos = Console.CursorLeft;
-            var value = values[i];
-            var plain_value = value.Plain();
+            string value = values[i];
+            int width = value.VisibleLength();
 
-            if (cur_pos + plain_value.Length >= length) // Line break
+            if (pos > offset && pos + width >= length) // line break, the value goes to the next line
             {
-                //Console.Write(delimiter);
                 Console.WriteLine();
                 Console.Write(spaces);
+                pos = offset;
             }
-            else // next output
+
+            Console.Write(value);
+            pos += width;
+            if (i < values.Length - 1)
             {
-                Console.Write(value);
-                if (values.Length -1  != i)
-                    Console.Write(delimiter);
+                Console.Write(delimiter);
+                pos += delimiter.Length;
             }
-            ;
         }
-        
+
         return true;
     }
 

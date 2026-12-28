@@ -249,4 +249,18 @@ public class WindowsToolTests : ToolRunner
         Assert.Equal(0, RunIn(inside, "download", server.Url, "-P").ExitCode);
         Assert.Equal(Path.Combine(inside, "evil.txt"), Assert.Single(Directory.GetFiles(directory, "*", SearchOption.AllDirectories)));
     }
+
+    [Fact]
+    public void LogSavesTheImageOnTheClipboard()
+    {
+        string image = Path.Combine(directory, "shot.png"), notes = Path.Combine(directory, "notes");
+        File.WriteAllBytes(image, new PixelImage(4, 3).ToPng());
+        foreach (string command in new[] { "image", "copy" }) // the picture, then the file
+        {
+            Assert.Equal(0, Run("kb", command, image).ExitCode);
+            var (exitCode, _, error) = Run("log", "--no-rc", "-f", notes, "-t", "case", "image", "seen");
+            Assert.True(exitCode == 0, error);
+        }
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(notes, "case"), "*.png").Length);
+    }
 }

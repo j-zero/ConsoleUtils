@@ -48,7 +48,7 @@ The solution is organised in the solution folders *Libraries*, *Tools* and *Prot
 | `known` | editor for `known_hosts` with a view of ssh-agent | any | cross | 1402 |
 | `list` | `ls`-like file listing with owner, attributes, git state, MIME info, ADS | win | cross, win | 1028 |
 | `locks` | show the programs that use a file or directory, and end them | win | cross | 467 |
-| `log` | note taking / log book in `Documents\LogNote` | win | cross, win | 472 |
+| `log` | log book for texts and screenshots in `Documents\LogNote`, with export as HTML or Markdown | any | cross | 2407 |
 | `mk` | `touch` – create files | any | – | 83 |
 | `open` | open a file/folder/URL with the default application | win | – | 151 |
 | `path` | print the full path and copy it to the clipboard | win | – | 86 |
@@ -65,7 +65,7 @@ The solution is organised in the solution folders *Libraries*, *Tools* and *Prot
 
 | Library | Purpose | Platform | LOC |
 |---|---|---|---:|
-| `cross.core` | command line parser, console helpers and colors (Pastel), `AnsiText` (measure/pad/truncate colored strings), console helpers (`Width`, `IsInteractive`, `Run` error frame), hashes/CRC (`Crc32/64`, `Elf32`), MIME detection, `ReadLine`, file type definitions, encoding/convert/string/unit helpers, `Git` (reads repositories without git), full screen (`Canvas`, `FullScreen`, `ScreenTheme`, `TextInput`), `SafeFile` (replaces a file safely) | any | 6241 |
+| `cross.core` | command line parser, console helpers and colors (Pastel), `AnsiText` (measure/pad/truncate colored strings), console helpers (`Width`, `IsInteractive`, `Run` error frame), hashes/CRC (`Crc32/64`, `Elf32`), MIME detection, `ReadLine`, file type definitions, encoding/convert/string/unit helpers, `Git` (reads repositories without git), full screen (`Canvas`, `FullScreen`, `ScreenTheme`, `TextInput`), `SafeFile` (replaces a file safely), `PixelImage` (PNG and preview) | any | 6476 |
 | `windows.core` | file system entries with owner/ACL/links/ADS (`FilesystemEntryInfo`), wildcard file filter, network shares, NTFS data streams, parent process, `ConsoleWindow` (started from Explorer?), `PathHelper`, Windows helpers | win | 2162 |
 
 `windows.core` references `cross.core`; tools that reference `windows.core` get `cross.core` through it, but list both explicitly.

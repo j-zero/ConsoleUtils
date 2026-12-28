@@ -1,254 +1,131 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
-using System.Threading.Tasks;
 using Pastel;
-using System.Threading;
-using System.IO;
-using System.Drawing;
-using System.Diagnostics;
 
 namespace lognote
 {
-    internal class Program
+    /// <summary>A log book: notes and screenshots with their time, sorted by topics, and a document of them at the end.</summary>
+    internal static class Program
     {
-        static string color1 = "bright-yellow";
-        static string color2 = "default";
-        //static bool debug = false;
-        static bool exit = false;
-        static string prompt = " $ ".Pastel(color1);
-        static string thema = "notes";
-        static string dateTimeFormat = "yyyy'-'MM'-'dd' 'HH':'mm':'ss";
-        static char cmdSeperator = ' ';
-        static string folder = "";
+        const string Color1 = "bright-yellow", Color2 = "default";
 
+        static int Main(string[] args) => ConsoleHelper.Run(() => MainCore(args));
 
-
-
-        [STAThread] // needed for clipboard data
-        static void Main(string[] args)
+        static int MainCore(string[] args)
         {
-            if (!ConsoleHelper.IsInteractive)
+            var given = new List<(string Name, string Value)>();
+            string topic = null;
+            bool onlyText = false, useSettings = true;
+            int at = 0;
+            for (; at < args.Length && args[at].StartsWith('-') && args[at] != "-" && !onlyText; at++)
             {
-                ConsoleHelper.WriteError("log is interactive, it cannot run when the input or output is redirected.");
-                Environment.Exit(1);
-            }
-
-            ConsoleHelper.TryClear();
-            ShowVersion();
-            //var f = Environment.CommandLine;
-            //Console.WriteLine(f);
-
-            // setup
-            folder = PathHelper.GetSpecialFolder(Environment.SpecialFolder.MyDocuments, "LogNote");
-
-
-            Globals.db.folder = folder;
-            Globals.db.dateTimeFormat = dateTimeFormat;
-
-            GetLastThema();
-            Globals.db.thema = thema;
-
-            ReadLine.AutoCompletionHandler = new AutoCompletionHandler();
-            ReadLine.RollingComplete = false;
-            ReadLine.RollingShowSuggestions = false;
-
-            LoadHistory();
-
-            //if (!string.IsNullOrWhiteSpace(f))
-                ;// ParseLine(f);
-
-            // main loop
-            do
-            {
-
-                string line = ReadLine.Read($"{thema.Pastel(color2)}{prompt}");
-                if (!string.IsNullOrWhiteSpace(line))
+                string option = args[at];
+                string Value() => at + 1 < args.Length ? args[++at] : throw new ArgumentException($"{option} needs a value.");
+                switch (option)
                 {
-                    ParseLine(line);
-                }
-                else
-                {
-                    Globals.db.PrintMessage("");
-                }
-
-            } while (!exit);
-        }
-
-        static void AddToHistory(string line)
-        {
-            ReadLine.AddHistory(line);
-            File.AppendAllText(Path.Combine(folder, ".lognote_history"), line + Environment.NewLine); // todo error handling
-        }
-
-        static void LoadHistory()
-        {
-            string path = Path.Combine(folder, ".lognote_history");
-            if(File.Exists(path))
-                ReadLine.AddHistory(File.ReadAllLines(path));
-        }
-
-        static void SaveLastThema(string thema)
-        {
-            //ReadLine.AddHistory(line);
-            File.WriteAllText(Path.Combine(folder, ".lognote_thema"), thema + Environment.NewLine); // todo error handling
-        }
-        static void GetLastThema()
-        {
-            string path = Path.Combine(folder, ".lognote_thema");
-            if (File.Exists(path))
-            {
-                string tmpThema = File.ReadAllLines(path).FirstOrDefault();
-                if (!string.IsNullOrEmpty(tmpThema))
-                    thema = tmpThema;
-            }
-        }
-
-
-        static void ParseLine(string line)
-        {
-            string cmd = line.Trim().ToLower();
-            if (cmd == "?")
-            {
-                ShowHelp();
-            }
-            else if (cmd.StartsWith(":"))
-            {
-                AddToHistory(line);
-                if (cmd == ":quit" || cmd == ":q")
-                {
-                    exit = true;
-                }
-                else if (cmd == ":open")
-                {
-                    Process.Start(new ProcessStartInfo(Globals.db.GetFolder(thema)) { UseShellExecute = true });
-                }
-                else if (cmd == ":image" || cmd == ":i")
-                {
-                    Globals.db.SaveScreenshot(thema);
-                }
-                else if (cmd == ":clear")
-                {
-                    Console.Clear();
-                }
-                else if (cmd == ":list" || cmd == ":ls" || cmd == ":l")
-                {
-                    string[] dirs = Globals.db.GetAllThemas();
-                    foreach(string dir in dirs)
-                        Console.WriteLine(dir.Pastel(color2));
-                }
-                else if (cmd.StartsWith(":cat"))
-                {
-                    string[] parts = cmd.Substring(1).Split(cmdSeperator);
-                    if(parts.Length == 1) // command
-                        Globals.db.PrintData(thema);
-                    else
-                    {
-                        string tmpThema = parts[1];
-                        if (tmpThema.StartsWith("#"))
-                            tmpThema = tmpThema.Substring(1);
-
-                        Globals.db.PrintData(tmpThema);
-                    }
-
-                    ;
-                }
-                else
-                {
-                    Console.WriteLine($"unknown command".Pastel(ColorTheme.Error1));
+                    case "-h" or "--help": ShowHelp(); return 0;
+                    case "-t" or "--topic": topic = Value(); break;
+                    case "-f" or "--folder": given.Add(("folder", Value())); break;
+                    case "--theme" or "--author" or "--language": given.Add((option.Substring(2), Value())); break;
+                    case "--no-rc": useSettings = false; break;
+                    case "--": onlyText = true; break;
+                    default: throw new ArgumentException($"Unknown option {option}, see log --help. To save it as a note: log -- {option} ...");
                 }
             }
-            else if (cmd.StartsWith("#"))
+            var settings = new Settings();
+            if (useSettings)
+                settings.Load(Settings.DefaultPath);
+            given.ForEach(s => settings.Set(s.Name, s.Value));
+
+            Console.OutputEncoding = new UTF8Encoding(false);
+            var store = new Store(settings.Folder);
+            var words = args.Skip(at).ToList();
+            if (!onlyText && words.Count > 0 && words[0].StartsWith('#') && !words[0].StartsWith("##")) // log "#topic text"
             {
-                string[] parts = cmd.Substring(1).Split(cmdSeperator);
-  
-                if (parts.Length > 1)
-                {
-                    string rest = line.Trim().Substring(cmd.IndexOf(cmdSeperator) + 1); // keep the case of the text
-                    string tmpThema = parts.FirstOrDefault();
-                    //SaveData(parts.FirstOrDefault(), rest);
-                    Globals.db.SaveData(tmpThema, rest);
-                   // ParseCommand(rest); // recursion!
-                }
-                else
-                {
-                    thema = parts.FirstOrDefault();
-                    SaveLastThema(thema);
-                    //Console.WriteLine($"Switched to {thema.Pastel(color1)}");
-                }
-
-                
+                string[] parts = words[0].Split((char[])null, 2);
+                topic = parts[0];
+                words.RemoveAt(0);
+                if (parts.Length > 1) (onlyText, words) = (true, words.Prepend(parts[1]).ToList());
             }
-            else // Text
+            topic = topic == null ? store.LastTopic : store.TopicName(topic);
+            var commands = new Commands(store, settings, topic, ClipboardContent.Read);
+
+            if (words.Count == 0)
             {
-                Globals.db.SaveData(thema, line.Trim());
-
-                ///string saveLine = line.Replace("\r\n", "\r").Replace("\n", "\r");
-
-                
+                if (ConsoleHelper.IsInteractive)
+                {
+                    ShowLogo();
+                    return new Shell(store, settings, topic, ClipboardContent.Read).Run();
+                }
+                words.Add("-");
             }
+            if (!onlyText && words[0] == "view")
+            {
+                if (!ConsoleHelper.IsInteractive)
+                    throw new InvalidOperationException("view needs a console, use cat here.");
+                FullScreen.Run(new View(store, new ScreenTheme(settings.Theme), topic, ClipboardContent.Read) { More = Keys.More }, new object());
+                return 0;
+            }
+            if (!onlyText && Commands.IsArgument(words[0]))
+                return commands.Run(words[0], new Words(words.Skip(1)));
+
+            string text = string.Join(" ", words.Where((w, i) => w != "-" || i < words.Count - 1));
+            if (words[^1] == "-") // the output of another program
+            {
+                using var reader = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
+                string piped = AnsiText.Strip(reader.ReadToEnd());
+                if (piped.Trim() == "")
+                    throw new ArgumentException("There is nothing to save.");
+                text += Keys.AsBlock(piped, text);
+            }
+            commands.SaveNote(topic, null, text);
+            return 0;
         }
 
-
-
-        static void ShowHelp()
-        {
-            Console.WriteLine(":".Pastel(color2) + "COMMAND".Pastel(color1));
-            Console.WriteLine("\t" + ":".Pastel(color2) + "q".Pastel(color1) + "[".Pastel(ColorTheme.DarkText) + "uit".Pastel(color2) + "]".Pastel(ColorTheme.DarkText) + "     - quits this application".Pastel(ColorTheme.Text));
-            Console.WriteLine("\t" + ":".Pastel(color2) + "i".Pastel(color1) + "[".Pastel(ColorTheme.DarkText) + "mage".Pastel(color2) + "]".Pastel(ColorTheme.DarkText) + "    - saves screenshot from clipboard".Pastel(ColorTheme.Text));
-            Console.WriteLine("\t" + ":".Pastel(color2) + "clear".Pastel(color1) + "      - clears current console".Pastel(ColorTheme.Text));
-            Console.WriteLine("\t" + ":".Pastel(color2) + "l".Pastel(color1) + "[".Pastel(ColorTheme.DarkText) + "ist".Pastel(color2) + "]".Pastel(ColorTheme.DarkText) + "|".Pastel(ColorTheme.Text) + "ls".Pastel(color1) + "  - list all themes".Pastel(ColorTheme.Text));
-            Console.WriteLine("\t" + ":".Pastel(color2) + "cat".Pastel(color1) + "        - shows current content".Pastel(ColorTheme.Text));
-            Console.WriteLine("\t" + ":".Pastel(color2) + "open".Pastel(color1) + "       - open current folder".Pastel(ColorTheme.Text));
-            Console.WriteLine();
-            Console.WriteLine("#".Pastel(color2) + "THEME".Pastel(color1) + ", switches to theme " + "COMMAND".Pastel(color1) + ".");
-            Console.WriteLine("\t" + "#".Pastel(color2) + "theme".Pastel(color1) + " " + "[".Pastel(ColorTheme.DarkText) + "text".Pastel(color2) + "]".Pastel(ColorTheme.DarkText) + " - adds text to theme.".Pastel(ColorTheme.Text));
-
-        }
-
-        static void ShowVersion()
+        static void ShowLogo()
         {
             Console.WriteLine(@"█    ████▄   ▄▀     ▄   ████▄    ▄▄▄▄▀ ▄███▄   ".Pastel("yellow"));
             Console.WriteLine(@"█    █   █ ▄▀        █  █   █ ▀▀▀ █    █▀   ▀  ".Pastel("bright-yellow"));
             Console.WriteLine(@"█    █   █ █ ▀▄  ██   █ █   █     █    ██▄▄    ".Pastel("bright-yellow"));
             Console.WriteLine(@"███▄ ▀████ █   █ █ █  █ ▀████    █     █▄   ▄▀ ".Pastel("bright-yellow"));
             Console.WriteLine(@"    ▀       ███  █  █ █         ▀      ▀███▀   ".Pastel("default"));
-            Console.WriteLine((@"                 █   ██  v" + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString()).Pastel("default"));
-
-            Console.WriteLine($"{"lognote".Pastel(color1)} is part of " + ConsoleHelper.GetVersionString(color2, color2));
+            Console.WriteLine(@"                 █   ██  ".Pastel("default") + ConsoleHelper.GetVersionString(Color2, Color2));
         }
 
-
-
-    }
-    class AutoCompletionHandler : IAutoCompleteHandler
-    {
-        
-        public char[] Separators { get; set; } = new char[] { ' ', ':', '#' };
-        public string[] GetSuggestions(string text, int index)
+        static void ShowHelp()
         {
-            string currentWord = text.Substring(index);
-
-            //if (text.StartsWith("git "))
-            //    return (new string[] { "init", "clone", "pull", "push" }).Where(x => x.StartsWith(currentWord)).ToArray();
-            //else 
-            if (text.StartsWith("#"))
+            Console.WriteLine($"{"log".Pastel(Color1)} is part of {ConsoleHelper.GetVersionString(Color2, Color2)}");
+            Console.WriteLine();
+            Console.WriteLine("A log book for your work: write or paste texts and screenshots, they are saved with their time.");
+            Console.WriteLine("At the end it makes a document of them.");
+            Console.WriteLine();
+            foreach (var (usage, text) in new[]
             {
-                string word = text.Substring(1);
-                string[] dirs = Globals.db.GetAllThemas();
-                string[] suggestions = dirs.Where(x => x.StartsWith(word.Trim())).ToArray();
-                return suggestions;
-            }
-            else if (text.StartsWith(":cat"))
+                ("log", "the shell, :help shows its commands"),
+                ("log <text>", "save a note in the last topic"),
+                ("log -t <topic> <text>", "save it in this topic"),
+                ("<command> | log [text] -", "save the output of a program"),
+                ("log <command> ...", "one command of the shell:")
+            })
+                Console.WriteLine($"  {usage.PadRight(32).Pastel(Color1)} {text}");
+            Console.WriteLine();
+            foreach (var (name, arguments, text) in Commands.All.Where(c => c.Text != "" && Commands.IsArgument(c.Name)))
+                Console.WriteLine($"  {name.Pastel(Color1)}{(" " + (name is "done" or "edit" or "delete" or "move" ? arguments.Replace("[number]", "<number>") : arguments)).PadRight(32 - name.Length).Pastel(ColorTheme.DarkText)} {text}");
+            Console.WriteLine();
+            foreach (var (option, text) in new[]
             {
-                //string word = text.Substring(1);
-                string[] dirs = Globals.db.GetAllThemas();
-                string[] suggestions = dirs.Where(x => x.StartsWith(currentWord.Trim())).ToArray();
-                return suggestions;
-            }
-            else
-                return null;
+                ("-t, --topic <name>", "the topic, instead of the last one of the shell"),
+                ("-f, --folder <path>", "the folder of the notes, instead of LogNote in your documents"),
+                ("--author, --language <en|de>", "for the document"),
+                ("--theme <monokai|terminal>", "colors of the full screen"),
+                ("--no-rc", "do not read ~/.logrc, which has lines like: author = me"),
+                ("--", "everything behind it is text, also if it looks like a command"),
+                ("-h, --help", "show this help")
+            })
+                Console.WriteLine($"  {option.PadRight(32).Pastel(Color1)} {text}");
         }
     }
 }

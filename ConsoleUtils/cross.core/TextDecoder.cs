@@ -14,14 +14,30 @@ public sealed class TextDecoder
     const int SampleSize = 64 * 1024;
 
     readonly Kind kind;
+    readonly Encoding singleByte;
     readonly int[] table;       // code points of a single-byte encoding, -1 = invalid
 
     public string Name { get; }
 
+    public Encoding Encoding
+    {
+        get
+        {
+            return kind switch
+            {
+                Kind.Utf8 => Encoding.UTF8,
+                Kind.Utf16 => Encoding.Unicode,
+                Kind.Utf16Be => Encoding.BigEndianUnicode,
+                Kind.Utf32 => Encoding.UTF32,
+                _ => singleByte
+            };
+        }
+    }
+
     /// <summary>Printable ASCII characters are single bytes with the same value.</summary>
     public bool HasAscii { get; }
 
-    TextDecoder(Kind kind, string name, int[] table = null)
+    TextDecoder(Kind kind, string name, int[] table = null, Encoding singleByte = null)
     {
         HasAscii = kind == Kind.Utf8;
         if (kind == Kind.Single)
@@ -32,6 +48,7 @@ public sealed class TextDecoder
         this.kind = kind;
         Name = name;
         this.table = table;
+        this.singleByte = singleByte;
     }
 
     /// <summary>The encoding is recognized if it is null. Returns null if it cannot be decoded character by character (utf7).</summary>
@@ -57,7 +74,7 @@ public sealed class TextDecoder
             string s = e.GetString(new[] { (byte)i });
             table[i] = s.Length != 1 || s[0] == '\ufffd' || i > 0x7f && (e is ASCIIEncoding || e.CodePage != 28591 && char.IsControl(s[0])) ? -1 : s[0];
         }
-        return new TextDecoder(Kind.Single, e is ASCIIEncoding ? "ASCII" : e.CodePage == 28591 ? "Latin-1" : e.WebName, table);
+        return new TextDecoder(Kind.Single, e is ASCIIEncoding ? "ASCII" : e.CodePage == 28591 ? "Latin-1" : e.WebName, table, e);
     }
 
     static TextDecoder Utf8() { return new TextDecoder(Kind.Utf8, "UTF-8"); }

@@ -28,6 +28,7 @@
     <ProjectReference Include="..\img\img.csproj" />
     <ProjectReference Include="..\kb\kb.csproj" />
     <ProjectReference Include="..\list\list.csproj" />
+    <ProjectReference Include="..\locks\locks.csproj" />
     <ProjectReference Include="..\mk\mk.csproj" />
     <ProjectReference Include="..\rip\rip.csproj" />
     <ProjectReference Include="..\tulpn\tulpn.csproj" />

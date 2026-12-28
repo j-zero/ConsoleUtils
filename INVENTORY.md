@@ -46,10 +46,12 @@ The solution is organised in the solution folders *Libraries*, *Tools* and *Prot
 | `img` | render an image in the console | win | cross | 150 |
 | `kb` | console clipboard tool (text, html, rtf, csv, images, files, raw formats) | win | cross | 1057 |
 | `list` | `ls`-like file listing with owner, attributes, git state, MIME info, ADS | win | cross, win | 1028 |
+| `locks` | show the programs that use a file or directory, and end them | win | cross | 467 |
 | `log` | note taking / log book in `Documents\LogNote` | win | cross, win | 472 |
 | `mk` | `touch` – create files | any | – | 83 |
 | `open` | open a file/folder/URL with the default application | win | – | 151 |
 | `path` | print the full path and copy it to the clipboard | win | – | 86 |
+| `recode` | convert encoding and line ends of text files | any | cross | 383 |
 | `rip` | move files to the recycle bin instead of deleting them (wildcards, exit code) | win | – | 330 |
 | `rmline` | delete a line from a file: `rmline file.ext:LINE` | any | – | 168 |
 | `seek` | search files with Windows Search | win | cross, win | 168 |

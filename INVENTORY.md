@@ -40,7 +40,7 @@ The solution is organised in the solution folders *Libraries*, *Tools* and *Prot
 | `file` | identify file type: magic description, MIME type, encoding | win | cross, win | 105 |
 | `free` | CPU, RAM and drive usage | win | cross, win | 169 |
 | `google` | web search from the command line | any | – | 82 |
-| `gremlins` | show strange / invisible characters in text files | any | cross | 558 |
+| `gremlins` | show strange / invisible characters in text files | any | cross | 616 |
 | `hash` | checksums and hashes (CRC32/64, ELF32, MD5, SHA1, SHA256 …) | win | cross, win | 185 |
 | `hekate` | Windows Credential Manager utility | win | cross, win | 661 |
 | `img` | render an image in the console | win | cross | 150 |

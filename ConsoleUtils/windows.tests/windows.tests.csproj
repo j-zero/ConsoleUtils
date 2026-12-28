@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\coffee\coffee.csproj" />
     <ProjectReference Include="..\download\download.csproj" />
+    <ProjectReference Include="..\events\events.csproj" />
     <ProjectReference Include="..\file\file.csproj" />
     <ProjectReference Include="..\free\free.csproj" />
     <ProjectReference Include="..\hash\hash.csproj" />

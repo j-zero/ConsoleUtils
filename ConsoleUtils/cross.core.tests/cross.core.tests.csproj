@@ -24,6 +24,8 @@
     <ProjectReference Include="..\rmline\rmline.csproj" />
     <ProjectReference Include="..\subnet\subnet.csproj" />
     <Compile Include="..\rip\FileAndDirectoryFilter.cs" Link="FileAndDirectoryFilter.cs" />
+    <!-- events itself needs Windows -->
+    <Compile Include="..\events\*.cs" Exclude="..\events\events.cs" LinkBase="events" />
   </ItemGroup>
 
   <ItemGroup>

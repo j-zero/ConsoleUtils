@@ -18,6 +18,7 @@
     <!-- started as programs by ToolTests -->
     <ProjectReference Include="..\bits\bits.csproj" />
     <ProjectReference Include="..\chaos\chaos.csproj" />
+    <ProjectReference Include="..\consoleutils.update\consoleutils.update.csproj" />
     <ProjectReference Include="..\gremlins\gremlins.csproj" />
     <ProjectReference Include="..\rmline\rmline.csproj" />
     <ProjectReference Include="..\subnet\subnet.csproj" />

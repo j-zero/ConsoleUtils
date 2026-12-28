@@ -51,36 +51,43 @@ jobs:
           dotnet test windows.tests --configuration Release --no-restore
         working-directory: ./ConsoleUtils
 
-      # after the tests, because they build again. Without this step .NET compiles the tools at every start.
-      - name: Precompile
-        run: dotnet msbuild precompile/precompile.proj -restore -t:Precompile
+      # one exe for each tool, without DLLs beside it
+      - name: Publish
+        run: dotnet msbuild publish/publish.proj -t:Publish
         working-directory: ./ConsoleUtils
 
       - name: Smoke test
         run: |
           foreach ($t in 'list', 'gremlins', 'chaos', 'hash', 'kb', 'consoleutils.update') {
-            & ".\bin\$t.exe" --help | Out-Null
+            & ".\publish\$t.exe" --help | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "$t --help failed with exit code $LASTEXITCODE" }
           }
-          $out = & .\bin\subnet.exe 192.168.0.1/24 | Out-String
+          $out = & .\publish\subnet.exe 192.168.0.1/24 | Out-String
           if ($LASTEXITCODE -ne 0 -or $out -notmatch '192\.168\.0\.1') { throw "subnet did not calculate: $out" }
+          # these carry files inside of the exe
+          $out = & .\publish\bits.exe --short '5 km in m' | Out-String
+          if ($out.Trim() -ne '5000 m') { throw "bits has no units: $out" }
+          $out = & .\publish\file.exe .\publish\bits.exe | Out-String
+          if ($out -notmatch 'PE32\+') { throw "file does not know an exe: $out" }
 
       - name: Create version file
-        run: git describe --tags --always | Set-Content -NoNewline -Path bin/VERSION
+        run: git describe --tags --always | Set-Content -NoNewline -Path publish/VERSION
 
       - name: Package
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          # no debug symbols and no debug build in the release
-          Get-ChildItem bin -Recurse -Filter *.pdb | Remove-Item -Force
-          if (Test-Path bin/Debug) { Remove-Item bin/Debug -Recurse -Force }
           # the licences have to be part of every copy
-          Copy-Item LICENSE, THIRD-PARTY-NOTICES.md -Destination bin
-          Copy-Item licenses -Destination bin -Recurse -Force
-          Compress-Archive -Path bin/* -DestinationPath dist/ConsoleUtils.zip -CompressionLevel Optimal
+          Copy-Item LICENSE, THIRD-PARTY-NOTICES.md -Destination publish
+          Copy-Item licenses -Destination publish -Recurse -Force
+          # the updater removes files of this list if a later release no longer has them
+          $root = (Resolve-Path publish).Path
+          $files = Get-ChildItem publish -Recurse -File | Where-Object Name -ne 'VERSION' | ForEach-Object {
+            (Get-FileHash $_ -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + $_.FullName.Substring($root.Length + 1).Replace('\', '/') }
+          $files | Set-Content -Path publish/FILES.sha256
+          Compress-Archive -Path publish/* -DestinationPath dist/ConsoleUtils.zip -CompressionLevel Optimal
           $hash = (Get-FileHash dist/ConsoleUtils.zip -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  ConsoleUtils.zip" | Set-Content -Path dist/ConsoleUtils.zip.sha256
-          Copy-Item bin/VERSION dist/VERSION
+          Copy-Item publish/VERSION dist/VERSION
           Get-ChildItem dist | Format-Table Name, Length
 
       - name: Upload artifact

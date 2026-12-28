@@ -8,17 +8,10 @@ The license texts are in [`licenses/`](licenses) and are part of every release.
 | Files | Origin | License |
 |---|---|---|
 | `ConsoleUtils/cross.core/ConsoleExtensions.cs` | [Pastel](https://github.com/silkfire/Pastel), Copyright (c) 2018 Gabriel Bider | MIT |
-| `ConsoleUtils/SevenZipExtractor/` | [SevenZipExtractor](https://github.com/adoconnection/SevenZipExtractor), Copyright (c) 2017 Alexander Selishchev | MIT |
 | `ConsoleUtils/cross.core/Crc32.cs`, `Crc32Slice8.cs`, `Crc32Slice16.cs`, `Crc64.cs`, `Elf32.cs` | Copyright (c) Damien Guard, [damieng.com](http://damieng.com) | [Apache 2.0](licenses/Apache-2.0.txt) |
 | `ConsoleUtils/windows.core/NtfsDataStreams.cs` | Copyright 2020 Emzi0767 | [Apache 2.0](licenses/Apache-2.0.txt) |
 
 The files may have been changed for ConsoleUtils.
-
-## Included binaries
-
-`ConsoleUtils/SevenZipExtractor/x64/7z.dll` and `x86/7z.dll` are [7-Zip](https://www.7-zip.org) 21.07, Copyright (c) 1999-2021 Igor Pavlov.
-They are under the [GNU LGPL 2.1](licenses/LGPL-2.1.txt) or later, parts of them with the unRAR license restriction or under the BSD 3-clause license,
-see [licenses/7-Zip.txt](licenses/7-Zip.txt). The source code is available at https://github.com/ip7z/7zip/tree/21.07.
 
 ## NuGet packages
 
@@ -26,6 +19,8 @@ see [licenses/7-Zip.txt](licenses/7-Zip.txt). The source code is available at ht
 |---|---|---|
 | [Mime](https://github.com/hey-red/Mime) | Copyright (c) 2018 red | MIT |
 | [MimeTypesMap](https://github.com/hey-red/MimeTypesMap) | Copyright (c) 2018 red | MIT |
+| [DiscUtils](https://github.com/LTRData/DiscUtils) | Copyright (c) 2008-2011 Kenneth Bell, 2014 Quamotion, LTR Data | MIT |
+| [SharpCompress](https://github.com/adamhathcock/sharpcompress) | Copyright (c) 2014 Adam Hathcock | MIT |
 | [TimeZoneNames](https://github.com/mattjohnsonpint/TimeZoneNames) | Matt Johnson-Pint | MIT |
 | `System.*` | Microsoft Corporation | MIT |
 
@@ -47,12 +42,6 @@ Answers on Stack Overflow (CC BY-SA):
 | `hekate/CredentialManager.cs` | https://stackoverflow.com/a/22435672 |
 | `tulpn/TCPTable.cs` | https://stackoverflow.com/a/577660 |
 | `windows.core/ParentProcessHelper.cs` | https://stackoverflow.com/a/3346055 |
-
-Others, without a stated license:
-
-| File | Source |
-|---|---|
-| `SevenZipExtractor/SevenZipExtractor.targets` | https://www.dxsdata.com/2019/02/visual-studio-adding-unmanaged-dll-or-any-file-to-projects-nuget-package-output/ |
 
 ## Text of the MIT license
 

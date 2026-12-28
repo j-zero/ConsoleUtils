@@ -11,9 +11,4 @@
     <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
 
-  <ItemGroup>
-    <PackageReference Include="Mime" />
-    <PackageReference Include="MimeTypesMap" />
-  </ItemGroup>
-
 </Project>

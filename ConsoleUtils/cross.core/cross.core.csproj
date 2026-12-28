@@ -8,7 +8,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Mime" />
+    <!-- the native part is inside of the tools with <UsesLibMagic> -->
+    <PackageReference Include="Mime" ExcludeAssets="native" />
     <PackageReference Include="MimeTypesMap" />
   </ItemGroup>
 

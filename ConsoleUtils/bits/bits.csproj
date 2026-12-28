@@ -7,8 +7,9 @@
     <BaseOutputPath>..\..\bin</BaseOutputPath>
   </PropertyGroup>
   <ItemGroup>
-    <!-- units and constants, more can be added in ~/.bitsrc -->
-    <None Update="scripts\*.bits" CopyToOutputDirectory="PreserveNewest" Link="scripts\bits\%(Filename)%(Extension)" />
+    <!-- units and constants are inside of the exe, a directory scripts/bits beside it wins. More can be added in ~/.bitsrc -->
+    <None Update="scripts\*.bits" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" Link="scripts\bits\%(Filename)%(Extension)" />
+    <EmbeddedFile Include="scripts\units.bits;scripts\constants.bits" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\cross.core\cross.core.csproj" />

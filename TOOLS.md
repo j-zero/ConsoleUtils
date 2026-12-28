@@ -167,6 +167,8 @@ Installs the newest release from GitHub, after comparing its SHA-256 checksum. *
 | `-q`, `--quiet` | only errors |
 | `--repo <owner/name>` | another repository |
 
+It also removes files of earlier releases that the new one no longer has. Files with another content stay, for example a newer `hexe.exe`.
+
 ## d
 
 Shows date, time, UTC, Unix time, day and week of the year, Swatch beats and the calendar of the month. It has no options. *Platform: any*
@@ -435,9 +437,10 @@ Lists the TCP ports that are listened on, with the command lines of the processe
 
 ## unpack
 
-Lists and extracts archives: 7z, zip, rar, tar, gz, iso, cab and more. *Platform: Windows*
+Lists and extracts archives: 7z, zip, rar, tar (also gz, bz2, xz, zst), arj, iso (also UDF), single gz/bz2/xz/zst files, and with the `tar.exe` of Windows cab and more. *Platform: Windows*
 
     unpack list archive.7z
     unpack extract archive.7z -o target
 
-`-o`, `--outdir <directory>` is the current directory if missing, `-O`, `--overwrite` replaces existing files, `-v` shows more. Encrypted archives are not supported.
+`-o`, `--outdir <directory>` is the current directory if missing, `-O`, `--overwrite` replaces existing files, `-v` shows more,
+`-p`, `--password <password>` opens encrypted archives. Links in an archive are not created.

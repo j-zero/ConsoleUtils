@@ -1,125 +1,104 @@
-using namespace System.Management.Automation
+# Completion and helpers for ssh. The hosts come from known_hosts (read by the tool "known" if it is in the PATH),
+# ~/.ssh/config and the bookmarks. Works with Windows PowerShell 5.1 and PowerShell 7.
+
+function _Get-SSH-Directory {
+    Join-Path ([Environment]::GetFolderPath('UserProfile')) '.ssh'
+}
+
+# the names behind "Host" in a config file, also in the files it includes, without patterns
+function _Get-SSH-Host([string]$sshConfigPath, [int]$depth = 0) {
+    if ($depth -gt 16 -or !(Test-Path -LiteralPath $sshConfigPath -PathType Leaf)) { return }
+    foreach ($line in Get-Content -LiteralPath $sshConfigPath) {
+        if ($line -match '^\s*Include[\s=]+(?<files>.+?)\s*$') {
+            foreach ($file in [regex]::Matches($Matches.files, '"([^"]+)"|(\S+)')) {
+                $path = $file.Value.Trim('"')
+                if ($path -match '^~[\\/]') { $path = Join-Path ([Environment]::GetFolderPath('UserProfile')) $path.Substring(2) }
+                elseif (![IO.Path]::IsPathRooted($path)) { $path = Join-Path (_Get-SSH-Directory) $path }
+                Get-ChildItem -Path $path -File -ErrorAction SilentlyContinue | ForEach-Object { _Get-SSH-Host $_.FullName ($depth + 1) }
+            }
+        }
+        elseif ($line -match '^\s*Host[\s=]+(?<names>.+?)\s*$') {
+            $Matches.names -split '\s+' | ForEach-Object { $_.Trim('"') } | Where-Object { $_ -and $_ -notmatch '[*?!]' }
+        }
+    }
+}
+
+function Get-SSH-Hosts {
+    _Get-SSH-Host (Join-Path (_Get-SSH-Directory) 'config') | Sort-Object -Unique
+}
+
+# the names in known_hosts as they are written there: host, 192.0.2.7 or [host]:2222
+function ssh-find-known-host([string]$needle) {
+    if (Get-Command known -CommandType Application -ErrorAction SilentlyContinue) {
+        $names = known list --names
+    }
+    else {
+        $path = Join-Path (_Get-SSH-Directory) 'known_hosts'
+        if (!(Test-Path -LiteralPath $path)) { return }
+        # hidden names start with |, revoked keys and authorities with @
+        $names = Get-Content -LiteralPath $path `
+            | Where-Object { $_ -match '^\s*[^\s#@|]' } `
+            | ForEach-Object { $_.Trim().Split(' ')[0].Split(',') } `
+            | Where-Object { $_ -and $_ -notmatch '[*?!]' }
+    }
+    $names | Sort-Object -Unique | Where-Object { $_.TrimStart('[').StartsWith($needle.TrimStart('['), [StringComparison]::OrdinalIgnoreCase) }
+}
+
+function _Get-SSH-Bookmark {
+    $path = "$env:LOCALAPPDATA/.ssh_bookmarks"
+    if (Test-Path -LiteralPath $path) { Get-Content -LiteralPath $path | Where-Object { $_ } }
+}
+
+function ssh-save-bookmark([string]$server) {
+    if ($server -and @(_Get-SSH-Bookmark) -notcontains $server) {
+        Add-Content -LiteralPath "$env:LOCALAPPDATA/.ssh_bookmarks" -Value $server
+    }
+}
+
+# All hosts that start with the text, also as user@text. Hosts with another port are addresses like ssh://user@host:2222.
+function ssh-find-bookmark([string]$needle, [string]$scheme = 'ssh') {
+    $user = ''
+    $text = $needle -replace '^(ssh|scp|sftp)://', ''
+    if ($text -match '^(?<user>[^@]*@)(?<host>.*)$') {
+        $user = $Matches.user
+        $text = $Matches.host
+    }
+
+    $hosts = @(ssh-find-known-host $text) + @(Get-SSH-Hosts)
+    foreach ($bookmark in _Get-SSH-Bookmark) {
+        if ($bookmark -notmatch '@') { $hosts += $bookmark }
+        elseif ($user -and $bookmark.StartsWith($user)) { $hosts += $bookmark.Substring($user.Length) }
+        elseif (!$user -and ($bookmark -split '@')[-1].StartsWith($text, [StringComparison]::OrdinalIgnoreCase)) { $bookmark }
+    }
+
+    $hosts | Where-Object { $_ -and $_.TrimStart('[').StartsWith($text.TrimStart('['), [StringComparison]::OrdinalIgnoreCase) } | Sort-Object -Unique | ForEach-Object {
+        if ($_ -match '^\[(?<host>[^\]]+)\]:(?<port>\d+)$') {
+            $name = $Matches.host
+            $port = $Matches.port
+            if ($name.Contains(':')) { $name = "[$name]" } # IPv6
+            "${scheme}://$user${name}:$port"
+        }
+        else { "$user$_" }
+    }
+}
+
+function ssh-copy-id([string]$pubkey, [string]$server) {
+    Get-Content (Join-Path (_Get-SSH-Directory) $pubkey) | ssh $server "mkdir ~/.ssh/ > /dev/null 2>&1; chmod 700 ~/.ssh; touch ~/.ssh/authorized_keys; chmod 600 ~/.ssh/authorized_keys; cat >> ~/.ssh/authorized_keys"
+}
 
 Register-ArgumentCompleter -CommandName ssh,scp,sftp -Native -ScriptBlock {
     param($wordToComplete, $commandAst, $cursorPosition)
-    ssh-find-bookmark($wordToComplete)
-}
-
-function _Get-SSH-Host($sshConfigPath) {
-    Get-Content -Path $sshConfigPath `
-    | Select-String -Pattern '^Host ' `
-    | ForEach-Object { $_ -replace 'Host ', '' } `
-    | ForEach-Object { $_ -split ' ' } `
-    | Sort-Object -Unique `
-    | Select-String -Pattern '^.*[*!?].*$' -NotMatch
-}
-
-function Get-SSH-Hosts(){
-    $sshPath = "$env:USERPROFILE\.ssh"
-    $hosts = Get-Content -Path "$sshPath\config" `
-    | Select-String -Pattern '^Include ' `
-    | ForEach-Object { $_ -replace 'Include ', '' }  `
-    | ForEach-Object { Get-SSHHost "$sshPath/$_" }
-    $hosts += _Get-SSH-Host("$sshPath\config")
-    $hosts = $hosts | Sort-Object -Unique
-    $hosts
-}
-
-function ssh-find-known-host([string]$wordToComplete) {
-    $knownHosts = Get-Content ${Env:HOMEPATH}\.ssh\known_hosts `
-    | ForEach-Object { ([string]$_).Split(' ')[0] } `
-    | ForEach-Object { $_.Split(',') } `
-    | Sort-Object -Unique `
-    | where { $_ -match "^[a-zA-Z]" } # only DNS
-
-    # For now just assume it's a hostname.
-    $textToComplete = $wordToComplete
-    $generateCompletionText = {
-        param($x)
-        $x
-    }
-    if ($wordToComplete -match "^(?<user>[-\w/\\]+)@(?<host>[-.\w]+)$") {
-        $textToComplete = $Matches["host"]
-        $generateCompletionText = {
-            param($hostname)
-            $Matches["user"] + "@" + $hostname
-        }
-    }
-
-    $knownHosts `
-    | Where-Object { $_ -like "${textToComplete}*" } `
-    | ForEach-Object { [CompletionResult]::new((&$generateCompletionText($_)), $_, [CompletionResultType]::ParameterValue, $_) }
-}
-
-function ssh-copy-id([string]$pubkey, [string]$server)
-{
-    Get-Content $env:USERPROFILE\.ssh\$pubkey | ssh $server "mkdir ~/.ssh/ > /dev/null 2>&1; chmod 700 ~/.ssh; touch ~/.ssh/authorized_keys; chmod 600 ~/.ssh/authorized_keys; cat >> ~/.ssh/authorized_keys"
+    if ("$wordToComplete".StartsWith('-')) { return }
+    $scheme = [IO.Path]::GetFileNameWithoutExtension($commandAst.GetCommandName())
+    ssh-find-bookmark "$wordToComplete" $scheme
 }
 
 Register-ArgumentCompleter -CommandName 'ssh-copy-id' -ParameterName 'pubkey' -ScriptBlock {
     param($commandName, $parameterName, $wordToComplete, $commandAst, $fakeBoundParameter)
-    Get-ChildItem -Path "${Env:HOMEPATH}\.ssh\$wordToComplete*.pub" | Select-Object -ExpandProperty Name
+    Get-ChildItem -Path (Join-Path (_Get-SSH-Directory) "$wordToComplete*.pub") | Select-Object -ExpandProperty Name
 }
 
 Register-ArgumentCompleter -CommandName 'ssh-copy-id' -ParameterName 'server' -ScriptBlock {
     param($commandName, $parameterName, $wordToComplete, $commandAst, $fakeBoundParameter)
-    ssh-find-bookmark($wordToComplete)
-    #ssh-find-known-host($wordToComplete)
-    
-    #"${Env:UserName}@"
+    ssh-find-bookmark "$wordToComplete"
 }
-
-function ssh-save-bookmark([string]$server){
-    $path = "$env:LOCALAPPDATA/.ssh_bookmarks"
-    #New-Item -ItemType Directory -Force -Path $env:USERPROFILE\.ssh_bookmarks -ErrorAction "silentcontinue"
-    if(!(Test-Path $path) -or !(Select-String -Path $path -pattern $server -SimpleMatch)){
-        Add-Content $path $server
-    }
-}
-
-function ssh-find-bookmark([string]$needle){
-    
-    $path = "$env:LOCALAPPDATA/.ssh_bookmarks"
-    $hosts = @()
-
-    $needle_user = ""
-    $needle_host = $needle
-
-    if($needle -match "^((?<username>.*?)@)?(?<hostname>.*?)$"){
-        $needle_user = $Matches.username
-        $needle_host = $Matches.hostname
-    }
-
-    #$known_hosts = Get-Content -Path $path
-
-    $known_hosts = Get-Content ${Env:HOMEPATH}\.ssh\known_hosts `
-    | ForEach-Object { ([string]$_).Split(' ')[0] } `
-    | ForEach-Object { $_.Split(',') } `
-    | Sort-Object -Unique `
-    | where { $_ -match "^[a-zA-Z]" } # only DNS
-
-    $known_hosts | ForEach-Object {
-
-        if ($_ -match "^(?<username>.*?)@(?<hostname>" + $needle_host +".*?)$") 
-        {
-            if($null -ne $needle_user){
-                $hosts += $needle_user + "@" + $Matches.hostname
-            }
-            else{
-                $hosts += $Matches.hostname
-            }
-        }
-        elseif ((!($_ -match "@")) -and ($_ -match "^(?<hostname>" + $needle_host +".*?)$")) 
-        {
-            if($null -ne $needle_user){
-                $hosts += $needle_user + "@" + $Matches.hostname
-            }
-            else{
-                $hosts += $Matches.hostname
-            }
-        }
-    }
-    #[array]::Reverse($hosts)
-    $hosts
-}
-

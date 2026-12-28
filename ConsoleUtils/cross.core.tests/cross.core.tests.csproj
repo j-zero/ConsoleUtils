@@ -20,10 +20,12 @@
     <ProjectReference Include="..\chaos\chaos.csproj" />
     <ProjectReference Include="..\consoleutils.update\consoleutils.update.csproj" />
     <ProjectReference Include="..\gremlins\gremlins.csproj" />
+    <ProjectReference Include="..\known\known.csproj" ReferenceOutputAssembly="false" OutputItemType="Content" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\recode\recode.csproj" />
     <ProjectReference Include="..\rmline\rmline.csproj" />
     <ProjectReference Include="..\subnet\subnet.csproj" />
     <Compile Include="..\rip\FileAndDirectoryFilter.cs" Link="FileAndDirectoryFilter.cs" />
+    <Compile Include="..\known\*.cs" Exclude="..\known\Program.cs" LinkBase="known" />
     <!-- events itself needs Windows -->
     <Compile Include="..\events\*.cs" Exclude="..\events\events.cs" LinkBase="events" />
   </ItemGroup>

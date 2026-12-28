@@ -19,14 +19,18 @@ Small helpers for the PowerShell profile. Load them all with one line in your `$
 | `commit <message>` | `git commit -a -m` with all words as the message |
 | `which <command>` | show where a command is |
 
-`autostart.ps1` also loads `profile-snippet-sshtools.ps1`. It completes host names from `~/.ssh/known_hosts` for `ssh`, `scp` and `sftp`, and adds:
+`autostart.ps1` also loads `profile-snippet-sshtools.ps1`. It completes host names for `ssh`, `scp` and `sftp`, also after `user@`. They come from `~/.ssh/known_hosts`, `~/.ssh/config` and the bookmarks. A host with another port becomes an address like `ssh://host:2222`.
+`known_hosts` is read by [`known`](../TOOLS.md#known) if it is in the `PATH`, otherwise by the script itself. Hidden (hashed) names cannot be completed.
+
+It adds:
 
 | Command | Meaning |
 |---|---|
 | `ssh-copy-id <public key> <server>` | allow the login with this key on a server |
-| `Get-SSH-Hosts` | list the hosts in `~/.ssh/config` |
-| `ssh-find-bookmark <text>` | find a host in `known_hosts`, also as `user@text` |
-| `ssh-save-bookmark <server>` | write a server into `%LOCALAPPDATA%\.ssh_bookmarks`, which is not used by the completion yet |
+| `Get-SSH-Hosts` | list the hosts in `~/.ssh/config` and the files it includes |
+| `ssh-find-bookmark <text>` | find a host that starts with the text, also as `user@text` |
+| `ssh-find-known-host <text>` | the same, only in `known_hosts` |
+| `ssh-save-bookmark <server>` | write a server into `%LOCALAPPDATA%\.ssh_bookmarks`, for the completion |
 
 `check_updates.ps1` asks `consoleutils.update` for a new release:
 

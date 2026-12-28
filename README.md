@@ -70,6 +70,7 @@ A release is made from `main` with a tag. The GitHub workflow builds, tests and 
 | [`hexe`](https://github.com/j-zero/hexe) | hex viewer and editor, moved into its own repository |
 | [`img`](TOOLS.md#img) | show an image in the console |
 | [`kb`](TOOLS.md#kb) | clipboard for the console: text, html, rtf, csv, images, files, raw formats |
+| [`known`](TOOLS.md#known) | editor for the servers in `known_hosts`, keys in ssh-agent |
 | [`list`](TOOLS.md#list) | `ls`-like file listing |
 | [`locks`](TOOLS.md#locks) | show which programs use a file or directory |
 | [`log`](TOOLS.md#log) | note taking / log book |
@@ -87,7 +88,7 @@ A release is made from `main` with a tag. The GitHub workflow builds, tests and 
 
 ### Colors
 
-The tools use the 16 colors of the terminal, so they look like the color theme of your console. Only `events` starts with Monokai like `hexe`, `--theme terminal` changes that. Files and pipes get no colors.
+The tools use the 16 colors of the terminal, so they look like the color theme of your console. Only `events` and the editor of `known` start with Monokai like `hexe`, `--theme terminal` changes that. Files and pipes get no colors.
 `NO_COLOR=1` switches colors off, `FORCE_COLOR=1` switches them on for pipes, too.
 
 ## License

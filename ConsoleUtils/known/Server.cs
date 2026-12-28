@@ -16,6 +16,46 @@ namespace known
             string path = Path.Combine(Environment.SystemDirectory, "OpenSSH", name + ".exe");
             return OperatingSystem.IsWindows() && File.Exists(path) ? path : name;
         }
+
+        /// <summary>Runs a program that uses the console itself. Ctrl+C only ends that program.</summary>
+        public static int Run(string name, params string[] arguments)
+        {
+            ConsoleCancelEventHandler stay = (_, e) => e.Cancel = true;
+            Console.CancelKeyPress += stay;
+            try
+            {
+                using var process = Process.Start(new ProcessStartInfo(Tool(name), arguments) { UseShellExecute = false });
+                process.WaitForExit();
+                return process.ExitCode;
+            }
+            catch (Win32Exception)
+            {
+                throw new IOException(name + " is missing, it is part of OpenSSH.");
+            }
+            finally
+            {
+                Console.CancelKeyPress -= stay;
+            }
+        }
+
+        /// <summary>For [user@]host[:port]. Without a port and a user ssh takes those from its config.</summary>
+        /// <param name="file">Another file than the known_hosts of ssh.</param>
+        public static string[] ConnectArguments(string target, string file = null)
+        {
+            target = target.Trim();
+            int at = target.LastIndexOf('@');
+            var (host, port) = HostName.Split(target.Substring(at + 1));
+            string user = target.Substring(0, at + 1);
+            if (host == "" || host[0] == '-' || user is ['-' or '@', ..] || target.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || c is '*' or '?' or '!' or '|' or ','))
+                throw new ArgumentException("This is no server, type it like host, user@host or user@host:2222.");
+            var result = new List<string>();
+            if (file != null)
+                result.AddRange(new[] { "-o", $"UserKnownHostsFile=\"{file}\"" });
+            if (port != 22)
+                result.AddRange(new[] { "-p", port.ToString() });
+            result.Add(user + host);
+            return result.ToArray();
+        }
     }
 
     internal enum KeyState { Same, New, Changed, Revoked }

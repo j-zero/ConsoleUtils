@@ -341,7 +341,8 @@ Editor for the servers in `~/.ssh/known_hosts`, with a view of the keys in ssh-a
 | Key in the editor | Meaning |
 |---|---|
 | `/` | search for a name, fingerprint, key type or comment |
-| `Enter` | change the names of the entry; a hidden name has to be typed once |
+| `Enter` | connect with `ssh`; type `user@` in front of the name if you need another user. Afterwards you are back in the list |
+| `E` | change the names of the entry; a hidden name has to be typed once |
 | `Del` or `D` | delete the entry |
 | `R` | revoke the key (`@revoked`), so ssh never accepts it, or allow it again |
 | `K` | ask the server for its keys with `ssh-keyscan` and compare them |

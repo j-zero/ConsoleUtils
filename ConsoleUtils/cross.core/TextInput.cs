@@ -6,10 +6,10 @@ public class TextInput
     public string Text { get; private set; }
     int _cursor;
 
-    public TextInput(string text = "")
+    public TextInput(string text = "", bool atStart = false)
     {
         Text = text;
-        _cursor = text.Length;
+        _cursor = atStart ? 0 : text.Length;
     }
 
     public void Handle(ConsoleKeyInfo key)

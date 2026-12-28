@@ -146,8 +146,8 @@ public class KnownTests : ToolRunner
     {
         var file = Make($"alpha {Key(1)}", $"beta {Key(2)}", $"{Hidden("secret")} {Key(3)}");
         var editor = new Editor(file, new ScreenTheme("monokai"), directory);
-        Press(editor, ConsoleKey.DownArrow, ConsoleKey.Enter);
-        Type(editor, ",beta2");
+        Press(editor, ConsoleKey.DownArrow);
+        Type(editor, "e,beta2");
         Press(editor, ConsoleKey.Enter);
         Assert.Contains("beta,beta2", Draw(editor));
         Assert.Contains("1 not saved", Draw(editor));
@@ -155,8 +155,7 @@ public class KnownTests : ToolRunner
         Type(editor, "/secret");
         Press(editor, ConsoleKey.Enter);
         Assert.Contains("secret (hidden)", Draw(editor));
-        Press(editor, ConsoleKey.Enter);
-        Type(editor, "wrong");
+        Type(editor, "ewrong");
         Press(editor, ConsoleKey.Enter);
         Assert.Contains("not the hidden name", Draw(editor));
         Press(editor, ConsoleKey.Escape, ConsoleKey.Escape);
@@ -167,6 +166,68 @@ public class KnownTests : ToolRunner
         Type(editor, "y");
         Assert.True(editor.Closed);
         Assert.StartsWith($"@revoked alpha {Key(1)}\nbeta,beta2 {Key(2)}\n", Text);
+    }
+
+    [Theory]
+    [InlineData("host", "host")]
+    [InlineData("me@host:22", "me@host")]
+    [InlineData(" me@host:2222 ", "-p 2222 me@host")]
+    [InlineData("me@[host]:2222", "-p 2222 me@host")]
+    [InlineData("domain@me@host", "domain@me@host")]
+    [InlineData("2001:db8::1", "2001:db8::1")]
+    [InlineData("root@[2001:db8::1]:2222", "-p 2222 root@2001:db8::1")]
+    public void ConnectsToAServer(string target, string expected) => Assert.Equal(expected, string.Join(" ", OpenSsh.ConnectArguments(target)));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("me@")]
+    [InlineData("@host")]
+    [InlineData("-oProxyCommand=x")]
+    [InlineData("-oProxyCommand=x@host")]
+    [InlineData("me@-oProxyCommand=x")]
+    [InlineData("host command")]
+    [InlineData("*.example")]
+    public void OnlyConnectsToServers(string target) => Assert.Throws<ArgumentException>(() => OpenSsh.ConnectArguments(target));
+
+    [Fact]
+    public void AsksForUnsavedChangesBeforeItConnects()
+    {
+        var file = Make($"[alpha]:2222 {Key(1)}", $"beta {Key(2)}");
+        var editor = new Editor(file, new ScreenTheme("monokai"), directory);
+        Press(editor, ConsoleKey.Enter);
+        Type(editor, "me@");
+        Assert.Contains("me@alpha:2222", Draw(editor));
+        Assert.Null(editor.TakeOutside());
+        Press(editor, ConsoleKey.Enter);
+        Assert.NotNull(editor.TakeOutside());
+        Assert.Null(editor.TakeOutside());
+
+        Type(editor, "r");
+        Press(editor, ConsoleKey.Enter, ConsoleKey.Enter);
+        Assert.Contains("Save first?", Draw(editor));
+        Press(editor, ConsoleKey.Escape);
+        Assert.Null(editor.TakeOutside());
+        Assert.DoesNotContain("@revoked", Text);
+        Press(editor, ConsoleKey.Enter, ConsoleKey.Enter);
+        Type(editor, "y");
+        Assert.NotNull(editor.TakeOutside());
+        Assert.StartsWith("@revoked", Text);
+    }
+
+    [Fact]
+    public void ShowsOnlyProblems()
+    {
+        var file = Make($"alpha {Key(1)}", $"alpha {Key(1)}", $"beta {Key(2)}");
+        var editor = new Editor(file, new ScreenTheme("monokai"), directory);
+        Type(editor, "x");
+        Assert.Contains("duplicate", Draw(editor));
+        Assert.DoesNotContain("beta", Draw(editor));
+        Type(editor, "c");
+        Assert.Contains("There are no problems.", Draw(editor));
+        Type(editor, "u");
+        Assert.Contains("duplicate", Draw(editor));
+        Type(editor, "x");
+        Assert.Contains("beta", Draw(editor));
     }
 
     [Fact]

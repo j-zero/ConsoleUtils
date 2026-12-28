@@ -13,7 +13,7 @@ namespace known
     /// </summary>
     internal sealed class Editor : IScreenView
     {
-        enum Mode { List, Search, Edit, Question, Server, Agent }
+        enum Mode { List, Search, Edit, Connect, Question, Server, Agent }
 
         readonly KnownHosts file;
         readonly ScreenTheme theme;
@@ -102,6 +102,7 @@ namespace known
                 {
                     case Mode.Search: HandleSearch(key); break;
                     case Mode.Edit: HandleEdit(key); break;
+                    case Mode.Connect: HandleConnect(key); break;
                     case Mode.Question: HandleQuestion(key); break;
                     case Mode.Server: HandleServer(key); break;
                     case Mode.Agent: HandleAgent(key); break;
@@ -126,7 +127,7 @@ namespace known
                 case ConsoleKey.Home: row = 0; return;
                 case ConsoleKey.End: Move(shown.Count); return;
                 case ConsoleKey.Delete: Delete(); return;
-                case ConsoleKey.Enter: Edit(); return;
+                case ConsoleKey.Enter: OpenConnect(); return;
                 case ConsoleKey.Escape:
                     if (search != "" || onlyProblems) (search, onlyProblems) = ("", false);
                     else Close();
@@ -255,14 +256,21 @@ namespace known
 
         // ---- check of a server --------------------------------------------------------------------
 
+        /// <summary>The server of the selected entry. A hidden name is only known if somebody has searched for it.</summary>
+        string CurrentHost
+        {
+            get
+            {
+                string searched = search == "" ? null : HostName.Normalize(search);
+                if (Current is not { IsEntry: true } line)
+                    return shown.Count == 0 ? searched : null;
+                return line.PlainNames.FirstOrDefault() ?? (searched != null && line.Matches(searched) ? searched : null);
+            }
+        }
+
         void AskServer()
         {
-            // a hidden name is only known if somebody has searched for it
-            string host = Current is { IsEntry: true } line ? line.PlainNames.FirstOrDefault() ?? (search != "" && line.Matches(HostName.Normalize(search)) ? HostName.Normalize(search) : null) : null;
-            if (host == null && search != "" && shown.Count == 0)
-                host = HostName.Normalize(search);
-            if (host == null)
-                throw new InvalidOperationException("The name of the server is not known here. Search for it with / first.");
+            string host = CurrentHost ?? throw new InvalidOperationException("The name of the server is not known here. Search for it with / first.");
             asked = host;
             server = null;
             asking = ask(host, file.Lines.ToList());
@@ -307,6 +315,63 @@ namespace known
                 Ask("The key is a DIFFERENT one. Did the administrator change it, and is the fingerprint right?", Accept);
             else
                 Accept();
+        }
+
+        // ---- connection ---------------------------------------------------------------------------
+
+        void OpenConnect()
+        {
+            if (Current == null && CurrentHost == null)
+                return;
+            mode = Mode.Connect;
+            var (host, port) = HostName.Split(CurrentHost ?? "");
+            input = new TextInput(port == 22 ? host : host.Contains(':') ? $"[{host}]:{port}" : $"{host}:{port}", atStart: true); // to type user@ in front of it
+        }
+
+        void HandleConnect(ConsoleKeyInfo key)
+        {
+            if (key.Key == ConsoleKey.Escape)
+                mode = Mode.List;
+            else if (key.Key != ConsoleKey.Enter)
+                input.Handle(key);
+            else
+            {
+                string[] arguments = OpenSsh.ConnectArguments(input.Text, Path.GetFullPath(file.Path) == KnownHosts.DefaultPath ? null : Path.GetFullPath(file.Path));
+                mode = Mode.List;
+                void Start() => outside = () => Connect(arguments);
+                if (file.Changes == 0)
+                    Start();
+                else // ssh reads the file, not what is only changed here
+                    Ask($"ssh does not know your {file.Changes} change(s) yet. Save first?", () => { Save(); if (!isError) Start(); }, Start);
+            }
+        }
+
+        void Connect(string[] arguments)
+        {
+            try
+            {
+                Console.WriteLine("ssh " + string.Join(" ", arguments));
+                int exitCode = OpenSsh.Run("ssh", arguments);
+                if (exitCode == 255) // the message of ssh would be gone with the next screen
+                {
+                    Console.WriteLine();
+                    Console.Write("The connection failed or was lost. Press a key to go back to known.");
+                    Console.ReadKey(true);
+                    Console.WriteLine();
+                }
+                if (file.Changes == 0) // ssh may have added keys
+                {
+                    string selected = Current?.Raw;
+                    file.Load();
+                    Refresh();
+                    row = Math.Max(0, shown.FindIndex(l => l.Raw == selected));
+                }
+                Say(exitCode == 255 ? "The connection failed or was lost." : "The connection is closed.", exitCode == 255);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Say(ex.Message, true);
+            }
         }
 
         // ---- ssh-agent ----------------------------------------------------------------------------
@@ -357,16 +422,13 @@ namespace known
         {
             try
             {
-                var info = new System.Diagnostics.ProcessStartInfo(OpenSsh.Tool("ssh-add")) { UseShellExecute = false };
-                info.ArgumentList.Add(path);
-                using var process = System.Diagnostics.Process.Start(info);
-                process.WaitForExit();
+                int exitCode = OpenSsh.Run("ssh-add", path);
                 OpenAgent();
-                Say(process.ExitCode == 0 ? "Added to ssh-agent." : "ssh-add did not add the key.", process.ExitCode != 0);
+                Say(exitCode == 0 ? "Added to ssh-agent." : "ssh-add did not add the key.", exitCode != 0);
             }
-            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException)
+            catch (IOException ex)
             {
-                Say(ex is IOException ? ex.Message : "ssh-add is missing, it is part of OpenSSH.", true);
+                Say(ex.Message, true);
             }
         }
 
@@ -539,14 +601,14 @@ namespace known
                 x = canvas.Write(x, y, question + "  ", theme.Value, theme.Bar);
                 DrawKeys(canvas, x, y, ("Y", "yes"), ("N", "no"), ("Esc", "back"));
             }
-            else if (mode is Mode.Search or Mode.Edit)
-                input.Draw(canvas, canvas.Write(x, y, mode == Mode.Search ? "Search: " : "Names: ", theme.Key, theme.Bar), y, theme.Value, theme.Bar);
+            else if (mode is Mode.Search or Mode.Edit or Mode.Connect)
+                input.Draw(canvas, canvas.Write(x, y, mode == Mode.Search ? "Search: " : mode == Mode.Edit ? "Names: " : "Connect to [user@]host: ", theme.Key, theme.Bar), y, theme.Value, theme.Bar);
             else if (mode == Mode.Server)
                 DrawKeys(canvas, x, y, server != null && server.Keys.Any(k => k.State != KeyState.Same) ? new[] { ("Enter", "accept the keys"), ("Esc", "back") } : new[] { ("Esc", "back") });
             else if (mode == Mode.Agent)
                 DrawKeys(canvas, x, y, ("Enter", agentRow < agentKeys.Count && agentKeys[agentRow].Loaded ? "remove from the agent" : "add to the agent"), ("Esc", "back"));
             else
-                DrawKeys(canvas, x, y, ("/", "search"), ("Enter", "names"), ("Del", "delete"), ("U", "undo"), ("S", "save"), ("Esc", "end"), ("K", "check server"), ("A", "agent"), ("R", "revoke"), ("X", "problems"), ("C", "clean"));
+                DrawKeys(canvas, x, y, ("/", "search"), ("Enter", "connect"), ("E", "names"), ("Del", "delete"), ("U", "undo"), ("S", "save"), ("Esc", "end"), ("K", "check"), ("A", "agent"), ("R", "revoke"), ("X", "problems"), ("C", "clean"));
         }
 
         void DrawKeys(Canvas canvas, int x, int y, params (string Key, string Text)[] keys)

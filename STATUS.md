@@ -107,7 +107,7 @@ Legend: **🟢 done** (does what it says, only polish left) · **🟡 usable** (
 | `free` | complete: CPU load is measured over 500 ms (it always showed 0 % before). |
 | `rmline` | complete: `rmline file.ext:LINE [...]` deletes the line(s), keeps encoding/BOM and line endings, replaces the file atomically, exit code 1 on errors. Also accepts `~/` paths and several lines per file. |
 | `recode` | complete: encoding, line ends and byte order mark, guesses old encodings, never writes a file that would lose characters. |
-| `known` | complete: editor for `known_hosts` (search, names, revoke, duplicates, check with `ssh-keyscan`, undo), keys in ssh-agent, commands for scripts. The agent is tested with OpenSSH on Linux, not yet with the pipe of Windows. |
+| `known` | complete: editor for `known_hosts` (search, names, revoke, duplicates, check with `ssh-keyscan`, connect with `ssh`, undo), keys in ssh-agent, commands for scripts. The agent is tested with OpenSSH on Linux, not yet with the pipe of Windows. |
 | `locks` | complete: Restart Manager for files, open handles and current directories for directories, `--kill`. |
 | `consoleutils.update` | rewritten: GitHub API instead of a VERSION download, SHA-256 verification, zip-slip protection, files in use are renamed, rollback on errors, `check` with exit codes for scripts, `--yes`/`--force`. Removes files of earlier releases by their checksums (`FILES.sha256` in the release, `old-releases.txt` for those up to v0.14.0). Tested against a local fake server (success, wrong checksum, zip slip, missing checksum, failure with rollback); not yet against a real release made by the new workflow. |
 

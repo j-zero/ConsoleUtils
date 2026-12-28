@@ -45,7 +45,7 @@ The solution is organised in the solution folders *Libraries*, *Tools* and *Prot
 | `hekate` | Windows Credential Manager utility | win | cross, win | 661 |
 | `img` | render an image in the console | win | cross | 150 |
 | `kb` | console clipboard tool (text, html, rtf, csv, images, files, raw formats) | win | cross | 1057 |
-| `known` | editor for `known_hosts` with a view of ssh-agent | any | cross | 1300 |
+| `known` | editor for `known_hosts` with a view of ssh-agent | any | cross | 1402 |
 | `list` | `ls`-like file listing with owner, attributes, git state, MIME info, ADS | win | cross, win | 1028 |
 | `locks` | show the programs that use a file or directory, and end them | win | cross | 467 |
 | `log` | note taking / log book in `Documents\LogNote` | win | cross, win | 472 |
